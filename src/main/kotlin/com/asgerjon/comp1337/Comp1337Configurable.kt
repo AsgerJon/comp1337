@@ -2,7 +2,7 @@ package com.asgerjon.comp1337
 
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
-import com.intellij.ui.dsl.builder.DialogPanel
+import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
