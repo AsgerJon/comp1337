@@ -2,7 +2,7 @@ package com.asgerjon.comp1337
 
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
-import com.intellij.ui.dsl.builder.Panel
+import com.intellij.ui.dsl.builder.DialogPanel
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
@@ -12,7 +12,7 @@ import com.intellij.ui.dsl.builder.toNullableProperty
 import javax.swing.JComponent
 
 class Comp1337Configurable : Configurable {
-    private var panel: Panel? = null
+    private var panel: DialogPanel? = null
 
     override fun getDisplayName(): String = "comp1337"
 
