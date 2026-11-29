@@ -5,25 +5,32 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 
-@Service
+/**
+ * Raw persisted settings. Nothing reads these fields directly at request
+ * time; [CompletionConfig.from] validates them into an immutable snapshot.
+ */
+@Service(Service.Level.APP)
 @State(name = "Comp1337Settings", storages = [Storage("comp1337.xml")])
 class Comp1337Settings : PersistentStateComponent<Comp1337Settings.State> {
-    class State {
-        var enabled: Boolean = true
-        var backend: String = "openai"
-        var endpoint: String = "http://127.0.0.1:1234/v1"
-        var model: String = "qwen2.5-coder-1.5b"
-        var maxTokens: Int = 64
-        var prefixChars: Int = 4000
-        var suffixChars: Int = 1000
-        var timeoutMs: Int = 1500
-    }
+  class State {
+    var enabled: Boolean = true
+    var backend: String = Backend.OPENAI.id
+    var endpoint: String = "http://127.0.0.1:1234/v1"
+    var model: String = "qwen2.5-coder-1.5b"
+    var fimTemplate: String = FimTemplate.QWEN.id
+    var maxTokens: Int = 64
+    var prefixChars: Int = 4000
+    var suffixChars: Int = 1000
+    var timeoutMs: Int = 1500
+    var debounceMs: Int = 100
+  }
 
-    private var state = State()
+  @Volatile
+  private var state = State()
 
-    override fun getState(): State = state
+  override fun getState(): State = state
 
-    override fun loadState(state: State) {
-        this.state = state
-    }
+  override fun loadState(state: State) {
+    this.state = state
+  }
 }

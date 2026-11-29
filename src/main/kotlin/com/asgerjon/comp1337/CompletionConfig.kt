@@ -1,0 +1,110 @@
+package com.asgerjon.comp1337
+
+import java.net.InetAddress
+import java.net.URI
+import java.net.URISyntaxException
+
+/**
+ * Validated, immutable snapshot of [Comp1337Settings.State]. Building one
+ * raises [Comp1337Exception] on any invalid value instead of guessing.
+ */
+data class CompletionConfig(
+  val enabled: Boolean,
+  val backend: Backend,
+  val endpoint: String,
+  val model: String,
+  val fimTemplate: FimTemplate,
+  val maxTokens: Int,
+  val prefixChars: Int,
+  val suffixChars: Int,
+  val timeoutMs: Int,
+  val debounceMs: Int,
+) {
+  companion object {
+    val MAX_TOKENS_RANGE: IntRange = 1..1024
+    val PREFIX_CHARS_RANGE: IntRange = 0..64_000
+    val SUFFIX_CHARS_RANGE: IntRange = 0..64_000
+    val TIMEOUT_MS_RANGE: IntRange = 100..60_000
+    val DEBOUNCE_MS_RANGE: IntRange = 0..2_000
+
+    private const val DIGITS = "0123456789"
+
+    /** Validates the persisted settings into a snapshot. */
+    fun from(s: Comp1337Settings.State): CompletionConfig {
+      endpointProblem(s.endpoint)?.let { throw Comp1337Exception(it) }
+      val backend = Backend.fromId(s.backend)
+      if (backend == Backend.OPENAI && s.model.isBlank()) {
+        throw Comp1337Exception("Model id is required for 'openai'")
+      }
+      return CompletionConfig(
+        enabled = s.enabled,
+        backend = backend,
+        endpoint = s.endpoint.trim().trimEnd('/'),
+        model = s.model.trim(),
+        fimTemplate = FimTemplate.fromId(s.fimTemplate),
+        maxTokens = inRange("Max tokens", s.maxTokens, MAX_TOKENS_RANGE),
+        prefixChars =
+          inRange("Prefix chars", s.prefixChars, PREFIX_CHARS_RANGE),
+        suffixChars =
+          inRange("Suffix chars", s.suffixChars, SUFFIX_CHARS_RANGE),
+        timeoutMs = inRange("Timeout (ms)", s.timeoutMs, TIMEOUT_MS_RANGE),
+        debounceMs =
+          inRange("Debounce (ms)", s.debounceMs, DEBOUNCE_MS_RANGE),
+      )
+    }
+
+    /**
+     * Returns why [endpoint] is unacceptable, or null when it is an
+     * http(s) URL whose host is loopback. Host names other than
+     * `localhost` are rejected without a DNS lookup, so a typo can never
+     * send source code off the machine.
+     */
+    fun endpointProblem(endpoint: String): String? {
+      val uri = try {
+        URI(endpoint.trim())
+      } catch (e: URISyntaxException) {
+        return "Endpoint is not a valid URL: ${e.reason}"
+      }
+      val scheme = uri.scheme
+      val web = "http".equals(scheme, ignoreCase = true) ||
+        "https".equals(scheme, ignoreCase = true)
+      if (!web) return "Endpoint must start with http:// or https://"
+      val rawHost = uri.host ?: return "Endpoint has no host"
+      val host = rawHost.removeSurrounding("[", "]")
+      if (!isLoopbackHost(host)) {
+        return "Endpoint host '$host' is not loopback; use 127.0.0.1, " +
+          "[::1] or localhost"
+      }
+      return null
+    }
+
+    private fun isLoopbackHost(host: String): Boolean {
+      if (host.equals("localhost", ignoreCase = true)) return true
+      // URI only yields a host containing ':' for a bracketed literal it
+      // has already validated, and getByName never resolves a literal.
+      if (host.contains(':')) {
+        return InetAddress.getByName(host).isLoopbackAddress
+      }
+      // URI treats any dotted run of 1-3 digit groups as IPv4 and only
+      // returns it as a host if it is a valid quad of 0..255 values.
+      // Anything else here is a host name ("127.0.0.a", "127.0000.0.1")
+      // that the HTTP client would resolve via DNS, so it is refused.
+      for (octet in host.split('.')) {
+        if (octet.length > 3) return false
+        for (c in octet) {
+          if (DIGITS.indexOf(c) < 0) return false
+        }
+      }
+      return host.startsWith("127.")
+    }
+
+    private fun inRange(name: String, value: Int, range: IntRange): Int {
+      if (value !in range) {
+        throw Comp1337Exception(
+          "$name is $value; must be in ${range.first}..${range.last}"
+        )
+      }
+      return value
+    }
+  }
+}

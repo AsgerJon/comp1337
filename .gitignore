@@ -31,3 +31,8 @@ replay_pid*
 
 # IntelliJ Platform Gradle Plugin local cache
 .intellijPlatform/
+
+# Gradle and IDE output
+.gradle/
+build/
+.idea/

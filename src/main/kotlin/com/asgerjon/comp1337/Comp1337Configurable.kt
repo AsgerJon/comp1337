@@ -2,7 +2,9 @@ package com.asgerjon.comp1337
 
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
@@ -11,49 +13,90 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import javax.swing.JComponent
 
+/** IDE glue: the Settings > Tools > comp1337 page. */
 class Comp1337Configurable : Configurable {
-    private var panel: DialogPanel? = null
+  private var panel: DialogPanel? = null
 
-    override fun getDisplayName(): String = "comp1337"
+  override fun getDisplayName(): String = "comp1337"
 
-    override fun createComponent(): JComponent {
-        val state = service<Comp1337Settings>().state
-        panel = panel {
-            row {
-                checkBox("Enable local inline completions").bindSelected(state::enabled)
-            }
-            row("Backend (openai = LM Studio/Ollama /v1, llamacpp = llama-server /infill):") {
-                comboBox(listOf("openai", "llamacpp")).bindItem(state::backend.toNullableProperty())
-            }
-            row("Endpoint (loopback only):") {
-                textField().bindText(state::endpoint)
-            }
-            row("Model (exact id from /v1/models):") {
-                textField().bindText(state::model)
-            }
-            row("Max tokens:") {
-                textField().bindIntText(state::maxTokens)
-            }
-            row("Prefix chars before caret:") {
-                textField().bindIntText(state::prefixChars)
-            }
-            row("Suffix chars after caret:") {
-                textField().bindIntText(state::suffixChars)
-            }
-            row("Request timeout (ms):") {
-                textField().bindIntText(state::timeoutMs)
-            }
-        }
-        return panel!!
+  override fun createComponent(): JComponent {
+    val s = service<Comp1337Settings>().state
+    val created = panel {
+      row {
+        checkBox("Enable local inline completions")
+          .bindSelected(s::enabled)
+      }
+      row("Backend:") {
+        comboBox(Backend.ids)
+          .bindItem(s::backend.toNullableProperty())
+          .comment(Backend.entries.joinToString("<br>") { it.label })
+      }
+      row("Endpoint:") {
+        textField()
+          .bindText(s::endpoint)
+          .align(AlignX.FILL)
+          .comment("Loopback only, e.g. http://127.0.0.1:1234/v1")
+          .validationOnApply {
+            CompletionConfig.endpointProblem(it.text)?.let(::error)
+          }
+      }
+      row("Model:") {
+        textField()
+          .bindText(s::model)
+          .align(AlignX.FILL)
+          .comment("Exact id from GET /v1/models (openai backend)")
+      }
+      row("FIM template:") {
+        comboBox(FimTemplate.ids)
+          .bindItem(s::fimTemplate.toNullableProperty())
+          .comment(
+            "openai backend only; llama-server picks its own. " +
+              FimTemplate.entries.joinToString(", ") {
+                "${it.id} = ${it.label}"
+              }
+          )
+      }
+      row("Max tokens:") {
+        intTextField(CompletionConfig.MAX_TOKENS_RANGE)
+          .bindIntText(s::maxTokens)
+      }
+      row("Prefix chars before caret:") {
+        intTextField(CompletionConfig.PREFIX_CHARS_RANGE)
+          .bindIntText(s::prefixChars)
+      }
+      row("Suffix chars after caret:") {
+        intTextField(CompletionConfig.SUFFIX_CHARS_RANGE)
+          .bindIntText(s::suffixChars)
+      }
+      row("Request timeout (ms):") {
+        intTextField(CompletionConfig.TIMEOUT_MS_RANGE)
+          .bindIntText(s::timeoutMs)
+      }
+      row("Typing debounce (ms):") {
+        intTextField(CompletionConfig.DEBOUNCE_MS_RANGE)
+          .bindIntText(s::debounceMs)
+      }
     }
+    panel = created
+    return created
+  }
 
-    override fun isModified(): Boolean = panel?.isModified() == true
+  override fun isModified(): Boolean = panel?.isModified() == true
 
-    override fun apply() {
-        panel?.apply()
+  override fun apply() {
+    val current = panel ?: return
+    val errors = current.validateAll()
+    if (errors.isNotEmpty()) {
+      throw ConfigurationException(errors.joinToString("\n") { it.message })
     }
+    current.apply()
+  }
 
-    override fun reset() {
-        panel?.reset()
-    }
+  override fun reset() {
+    panel?.reset()
+  }
+
+  override fun disposeUIResources() {
+    panel = null
+  }
 }

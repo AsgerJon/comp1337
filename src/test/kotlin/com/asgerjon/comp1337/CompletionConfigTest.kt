@@ -1,0 +1,227 @@
+package com.asgerjon.comp1337
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class CompletionConfigTest {
+  @Test
+  fun defaultsAreValidAndCopiedThrough() {
+    val c = defaultConfig()
+    assertTrue(c.enabled)
+    assertSame(Backend.OPENAI, c.backend)
+    assertEquals("http://127.0.0.1:1234/v1", c.endpoint)
+    assertEquals("qwen2.5-coder-1.5b", c.model)
+    assertSame(FimTemplate.QWEN, c.fimTemplate)
+    assertEquals(64, c.maxTokens)
+    assertEquals(4000, c.prefixChars)
+    assertEquals(1000, c.suffixChars)
+    assertEquals(1500, c.timeoutMs)
+    assertEquals(100, c.debounceMs)
+  }
+
+  @Test
+  fun nonDefaultValuesAreCopiedThrough() {
+    val c = config {
+      enabled = false
+      backend = "llamacpp"
+      fimTemplate = "codestral"
+    }
+    assertFalse(c.enabled)
+    assertSame(Backend.LLAMACPP, c.backend)
+    assertSame(FimTemplate.CODESTRAL, c.fimTemplate)
+  }
+
+  @Test
+  fun endpointAndModelAreNormalized() {
+    val c = config {
+      endpoint = "  http://localhost:8080/v1//  "
+      model = "  my-model \t"
+    }
+    assertEquals("http://localhost:8080/v1", c.endpoint)
+    assertEquals("my-model", c.model)
+  }
+
+  @Test
+  fun rangesAreAsDocumented() {
+    assertEquals(1..1024, CompletionConfig.MAX_TOKENS_RANGE)
+    assertEquals(0..64_000, CompletionConfig.PREFIX_CHARS_RANGE)
+    assertEquals(0..64_000, CompletionConfig.SUFFIX_CHARS_RANGE)
+    assertEquals(100..60_000, CompletionConfig.TIMEOUT_MS_RANGE)
+    assertEquals(0..2_000, CompletionConfig.DEBOUNCE_MS_RANGE)
+  }
+
+  private class IntField(
+    val name: String,
+    val range: IntRange,
+    val set: (Comp1337Settings.State, Int) -> Unit,
+    val get: (CompletionConfig) -> Int,
+  )
+
+  private val intFields = listOf(
+    IntField(
+      "Max tokens",
+      CompletionConfig.MAX_TOKENS_RANGE,
+      { s, v -> s.maxTokens = v },
+      { it.maxTokens },
+    ),
+    IntField(
+      "Prefix chars",
+      CompletionConfig.PREFIX_CHARS_RANGE,
+      { s, v -> s.prefixChars = v },
+      { it.prefixChars },
+    ),
+    IntField(
+      "Suffix chars",
+      CompletionConfig.SUFFIX_CHARS_RANGE,
+      { s, v -> s.suffixChars = v },
+      { it.suffixChars },
+    ),
+    IntField(
+      "Timeout (ms)",
+      CompletionConfig.TIMEOUT_MS_RANGE,
+      { s, v -> s.timeoutMs = v },
+      { it.timeoutMs },
+    ),
+    IntField(
+      "Debounce (ms)",
+      CompletionConfig.DEBOUNCE_MS_RANGE,
+      { s, v -> s.debounceMs = v },
+      { it.debounceMs },
+    ),
+  )
+
+  @Test
+  fun intFieldsAcceptBothRangeEnds() {
+    for (f in intFields) {
+      for (v in listOf(f.range.first, f.range.last)) {
+        val c = config { f.set(this, v) }
+        assertEquals(v, f.get(c), f.name)
+      }
+    }
+  }
+
+  @Test
+  fun intFieldsRejectJustOutsideRange() {
+    for (f in intFields) {
+      for (v in listOf(f.range.first - 1, f.range.last + 1)) {
+        val e = assertFailsWith<Comp1337Exception>(f.name) {
+          config { f.set(this, v) }
+        }
+        assertEquals(
+          "${f.name} is $v; must be in ${f.range.first}..${f.range.last}",
+          e.reason,
+        )
+      }
+    }
+  }
+
+  @Test
+  fun openaiNeedsAModelButLlamacppDoesNot() {
+    val e = assertFailsWith<Comp1337Exception> { config { model = " " } }
+    assertEquals("Model id is required for 'openai'", e.reason)
+    val c = config {
+      backend = "llamacpp"
+      model = ""
+    }
+    assertEquals("", c.model)
+  }
+
+  @Test
+  fun unknownIdsAreRejected() {
+    assertFailsWith<Comp1337Exception> { config { backend = "ollama" } }
+    assertFailsWith<Comp1337Exception> { config { fimTemplate = "x" } }
+  }
+
+  @Test
+  fun badEndpointIsRejectedBeforeAnythingElse() {
+    val e = assertFailsWith<Comp1337Exception> {
+      config {
+        endpoint = "http://example.com/v1"
+        backend = "nope"
+      }
+    }
+    assertEquals(
+      "Endpoint host 'example.com' is not loopback; use 127.0.0.1, " +
+        "[::1] or localhost",
+      e.reason,
+    )
+  }
+
+  @Test
+  fun loopbackEndpointsAreAccepted() {
+    val ok = listOf(
+      "http://127.0.0.1:1234/v1",
+      " http://127.0.0.1 ",
+      "https://127.0.0.1",
+      "HTTP://LOCALHOST:1",
+      "http://localhost:1234/v1",
+      "http://127.255.255.255",
+      "http://127.9.9.9",
+      "http://127.000.000.001",
+      "http://[::1]:8080/v1",
+      "http://[::ffff:127.0.0.1]/",
+    )
+    for (endpoint in ok) {
+      assertNull(CompletionConfig.endpointProblem(endpoint), endpoint)
+    }
+  }
+
+  private fun notLoopback(host: String): String =
+    "Endpoint host '$host' is not loopback; use 127.0.0.1, [::1] or " +
+      "localhost"
+
+  @Test
+  fun nonLoopbackHostsAreRejected() {
+    val cases = mapOf(
+      "http://example.com" to "example.com",
+      "http://10.0.0.1" to "10.0.0.1",
+      "http://128.0.0.1" to "128.0.0.1",
+      "http://1.127.0.0" to "1.127.0.0",
+      "http://[fe80::1]/" to "fe80::1",
+      "http://localhost." to "localhost.",
+      "http://127.0.0.a" to "127.0.0.a",
+      "http://127.0000.0.1" to "127.0000.0.1",
+      "http://127.0-1.0.a" to "127.0-1.0.a",
+      "http://0127.0.0.1" to "0127.0.0.1",
+      "http://127.0.0.1.example" to "127.0.0.1.example",
+      "http://127.example" to "127.example",
+    )
+    for ((endpoint, host) in cases) {
+      assertEquals(
+        notLoopback(host),
+        CompletionConfig.endpointProblem(endpoint),
+        endpoint,
+      )
+    }
+  }
+
+  @Test
+  fun malformedEndpointsAreRejected() {
+    val scheme = "Endpoint must start with http:// or https://"
+    val cases = mapOf(
+      "127.0.0.1:1234" to
+        "Endpoint is not a valid URL: Illegal character in scheme name",
+      "http://exa mple" to
+        "Endpoint is not a valid URL: Illegal character in authority",
+      "ftp://127.0.0.1" to scheme,
+      "localhost:1234" to scheme,
+      "" to scheme,
+      "/v1" to scheme,
+      "http:///v1" to "Endpoint has no host",
+      "http://127.0.0.256" to "Endpoint has no host",
+      "http://under_score:1/" to "Endpoint has no host",
+    )
+    for ((endpoint, problem) in cases) {
+      assertEquals(
+        problem,
+        CompletionConfig.endpointProblem(endpoint),
+        endpoint,
+      )
+    }
+  }
+}
