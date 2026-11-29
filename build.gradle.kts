@@ -16,8 +16,7 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        create("PC", "261.26222.68")
-        instrumentationTools()
+        create("PC", "2026.1")
         pluginVerifier()
     }
 }
