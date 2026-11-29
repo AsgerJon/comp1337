@@ -16,7 +16,7 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        create("PC", "2026.1")
+        create("PY", "2026.1")
         pluginVerifier()
     }
 }

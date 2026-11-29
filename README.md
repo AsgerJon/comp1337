@@ -46,10 +46,10 @@ curl http://127.0.0.1:1234/v1/completions -H 'Content-Type: application/json' -d
 
 ## Build and run
 
-Requires JDK 17+. Runs on PyCharm Community and Professional 2024.2+
-(`sinceBuild = 242`, no `untilBuild` cap); the build targets PyCharm
-Community `2026.1` (build 261.x — in `create(...)` use the marketing
-version, not the raw build number), so it installs on both PC and PY.
+Requires JDK 17+. Runs on any PyCharm 2024.2+ (`sinceBuild = 242`, no
+`untilBuild` cap); the build targets the unified PyCharm `2026.1` (artifact
+`pycharm-2026.1.tar.gz` — the separate `pycharm-community` artifact was
+discontinued after 2025.3). Use the marketing version in `create(...)`.
 
 ```bash
 gradle wrapper          # once, to generate ./gradlew (needs network access)
