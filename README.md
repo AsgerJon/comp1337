@@ -46,10 +46,12 @@ curl http://127.0.0.1:1234/v1/completions -H 'Content-Type: application/json' -d
 
 ## Build and run
 
-Requires JDK 17+. Runs on any PyCharm 2024.2+ (`sinceBuild = 242`, no
-`untilBuild` cap); the build targets the unified PyCharm `2026.1` (artifact
-`pycharm-2026.1.tar.gz` — the separate `pycharm-community` artifact was
-discontinued after 2025.3). Use the marketing version in `create(...)`.
+Builds with Kotlin 2.3.21 on a JDK 21 toolchain (auto-provisioned via the
+Foojay resolver if missing — PyCharm 2026.1 itself bundles JBR 21); plugin
+bytecode targets Java 17, so it runs on any PyCharm 2024.2+ (`sinceBuild =
+242`, no `untilBuild` cap). The build targets the unified PyCharm `2026.1`
+(artifact `pycharm-2026.1.tar.gz` — the separate `pycharm-community` artifact
+was discontinued after 2025.3). Use the marketing version in `create(...)`.
 
 ```bash
 gradle wrapper          # once, to generate ./gradlew (needs network access)
