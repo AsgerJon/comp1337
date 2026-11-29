@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
@@ -30,7 +31,7 @@ class LocalModelService {
                         else -> completeOpenAiCompatible(prefix, suffix, settings)
                     }
                 }
-            }.getOrNull()
+            }.onFailure { LOG.warn("comp1337: request failed", it) }.getOrNull()
         }
     }
 
@@ -77,7 +78,12 @@ class LocalModelService {
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
             .build()
         val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        LOG.info("comp1337: POST $url -> HTTP ${response.statusCode()}")
         check(response.statusCode() in 200..299) { "comp1337: HTTP ${response.statusCode()} from $url" }
         return response.body()
+    }
+
+    companion object {
+        private val LOG = Logger.getInstance(LocalModelService::class.java)
     }
 }

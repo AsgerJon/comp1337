@@ -10,12 +10,16 @@ import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionSug
 import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionVariant
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.Logger
 
 class LocalCompletionProvider : InlineCompletionProvider {
     override val id: InlineCompletionProviderID = InlineCompletionProviderID("comp1337")
 
-    override fun isEnabled(event: InlineCompletionEvent): Boolean =
-        service<Comp1337Settings>().state.enabled
+    override fun isEnabled(event: InlineCompletionEvent): Boolean {
+        val enabled = service<Comp1337Settings>().state.enabled
+        LOG.info("comp1337: isEnabled(event=${event::class.simpleName}) -> $enabled")
+        return enabled
+    }
 
     override suspend fun getSuggestion(request: InlineCompletionRequest): InlineCompletionSuggestion {
         val settings = service<Comp1337Settings>().state
@@ -28,9 +32,15 @@ class LocalCompletionProvider : InlineCompletionProvider {
         val prefix = text.substring(0, offset).takeLast(settings.prefixChars)
         val suffix = text.substring(offset).take(settings.suffixChars)
 
+        val startedAt = System.currentTimeMillis()
         val completion = service<LocalModelService>().complete(prefix, suffix, settings)
-            ?: return InlineCompletionSuggestion.Empty
-        if (completion.isBlank()) return InlineCompletionSuggestion.Empty
+        val elapsed = System.currentTimeMillis() - startedAt
+
+        if (completion.isNullOrBlank()) {
+            LOG.info("comp1337: no completion at offset=$offset after ${elapsed}ms")
+            return InlineCompletionSuggestion.Empty
+        }
+        LOG.info("comp1337: ${completion.length} chars at offset=$offset in ${elapsed}ms")
 
         return object : InlineCompletionSingleSuggestion {
             override suspend fun getVariant(): InlineCompletionVariant =
@@ -38,5 +48,9 @@ class LocalCompletionProvider : InlineCompletionProvider {
                     emit(InlineCompletionGrayTextElement(completion))
                 }
         }
+    }
+
+    companion object {
+        private val LOG = Logger.getInstance(LocalCompletionProvider::class.java)
     }
 }
