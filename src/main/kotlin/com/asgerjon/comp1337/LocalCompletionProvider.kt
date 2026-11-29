@@ -1,5 +1,6 @@
 package com.asgerjon.comp1337
 
+import com.intellij.codeInsight.inline.completion.InlineCompletionEvent
 import com.intellij.codeInsight.inline.completion.InlineCompletionProvider
 import com.intellij.codeInsight.inline.completion.InlineCompletionProviderID
 import com.intellij.codeInsight.inline.completion.InlineCompletionRequest
@@ -10,8 +11,11 @@ import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionVar
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 
-class LocalCompletionProvider : InlineCompletionProvider() {
+class LocalCompletionProvider : InlineCompletionProvider {
     override val id: InlineCompletionProviderID = InlineCompletionProviderID("comp1337")
+
+    override fun isEnabled(event: InlineCompletionEvent): Boolean =
+        service<Comp1337Settings>().state.enabled
 
     override suspend fun getSuggestion(request: InlineCompletionRequest): InlineCompletionSuggestion {
         val settings = service<Comp1337Settings>().state

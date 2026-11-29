@@ -28,3 +28,6 @@ replay_pid*
 
 # Gradle wrapper jar must be committed despite *.jar above
 !gradle/wrapper/gradle-wrapper.jar
+
+# IntelliJ Platform Gradle Plugin local cache
+.intellijPlatform/
