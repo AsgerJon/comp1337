@@ -22,7 +22,11 @@ class HealthTracker(private val timeoutThreshold: Int) {
     timeouts = 0
     val previous = problem ?: return null
     problem = null
-    return Notice("Model server is answering again (was: $previous)", false)
+    return Notice(
+      "Model server is answering again (was: $previous)",
+      false,
+      null,
+    )
   }
 
   /** Records a request that hit [timeoutMs] without an answer. */
@@ -32,15 +36,16 @@ class HealthTracker(private val timeoutThreshold: Int) {
     if (timeouts != timeoutThreshold) return null
     return failure(
       "$timeouts requests in a row got no answer within $timeoutMs ms. " +
-        "Raise the timeout, use a smaller model, or check the server."
+        "Raise the timeout, use a smaller model, or check the server.",
+      null,
     )
   }
 
-  /** Records a hard failure described by [reason]. */
+  /** Records a hard failure described by [reason], offering [fix]. */
   @Synchronized
-  fun failure(reason: String): Notice? {
+  fun failure(reason: String, fix: Fix?): Notice? {
     if (reason == problem) return null
     problem = reason
-    return Notice(reason, true)
+    return Notice(reason, true, fix)
   }
 }

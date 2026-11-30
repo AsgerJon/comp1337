@@ -1,0 +1,278 @@
+package com.asgerjon.comp1337
+
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ServerSupervisorTest {
+  @TempDir
+  lateinit var dir: Path
+
+  private val launches = mutableListOf<List<String>>()
+  private val logs = mutableListOf<Path>()
+  private val processes = ArrayDeque<FakeProcess>()
+  private var launchFailure: Comp1337Exception? = null
+  private var ready: (String) -> Boolean = { true }
+  private val probes = mutableListOf<String>()
+  private var now = 1_000L
+  private val sleeps = mutableListOf<Long>()
+  private var sleeper: (Long) -> Unit = {
+    sleeps += it
+    now += it
+  }
+  private var nextPort = 5000
+
+  private val log: Path get() = dir.resolve("logs/server.log")
+
+  private val supervisor by lazy {
+    ServerSupervisor(
+      { argv, l ->
+        launches += argv
+        logs.add(l)
+        launchFailure?.let { throw it }
+        processes.removeFirst()
+      },
+      {
+        probes += it
+        ready(it)
+      },
+      { nextPort++ },
+      { now },
+      { sleeper(it) },
+      log,
+      1_000,
+    )
+  }
+
+  private val install =
+    Installation(Path.of("/srv/ls"), Path.of("/m/a.gguf"))
+
+  private fun proc(): FakeProcess = FakeProcess(true, 0).also {
+    processes += it
+  }
+
+  private fun script(vararg answers: Boolean): (String) -> Boolean {
+    val queue = ArrayDeque(answers.toList())
+    return { queue.removeFirst() }
+  }
+
+  private fun refused(gpu: Boolean = true): String =
+    assertFailsWith<Comp1337Exception> {
+      supervisor.endpoint(install, gpu)
+    }.reason
+
+  @Test
+  fun startsTheServerAndWaitsUntilReady() {
+    proc()
+    ready = script(false, false, true)
+    assertEquals(
+      "http://127.0.0.1:5000",
+      supervisor.endpoint(install, true),
+    )
+    assertEquals(ServerCommand.argv(install, 5000, true), launches.single())
+    assertEquals(log, logs.single())
+    assertEquals(listOf(250L, 250L), sleeps)
+    assertEquals(List(3) { "http://127.0.0.1:5000" }, probes)
+  }
+
+  @Test
+  fun aReadyServerIsReused() {
+    proc()
+    supervisor.endpoint(install, true)
+    assertEquals(
+      "http://127.0.0.1:5000",
+      supervisor.endpoint(install, true),
+    )
+    assertEquals(1, launches.size)
+    assertEquals(1, probes.size)
+  }
+
+  @Test
+  fun changingTheConfigurationReplacesTheServer() {
+    val first = proc()
+    proc()
+    proc()
+    supervisor.endpoint(install, true)
+    assertEquals(
+      "http://127.0.0.1:5001",
+      supervisor.endpoint(install, false),
+    )
+    assertEquals(1, first.stops)
+    assertEquals(ServerCommand.argv(install, 5001, false), launches[1])
+    val other = Installation(Path.of("/srv/ls"), Path.of("/m/b.gguf"))
+    assertEquals(
+      "http://127.0.0.1:5002",
+      supervisor.endpoint(other, false),
+    )
+    assertEquals(3, launches.size)
+  }
+
+  @Test
+  fun exitingDuringStartupFailsWithTheLogTail() {
+    proc().apply {
+      alive = false
+      code = 3
+    }
+    Files.createDirectories(log.parent)
+    Files.writeString(log, "line one\n\n  line   two\n")
+    assertEquals(
+      "llama-server exited with code 3 during startup. Log $log: " +
+        "line one line two",
+      refused(),
+    )
+  }
+
+  @Test
+  fun aStartupFailureIsRememberedUntilReset() {
+    proc().alive = false
+    val reason = refused()
+    assertEquals(reason, refused())
+    assertEquals(1, launches.size)
+    proc()
+    supervisor.endpoint(install, false)
+    assertEquals(2, launches.size)
+    supervisor.reset()
+    proc()
+    supervisor.endpoint(install, true)
+    assertEquals(3, launches.size)
+  }
+
+  @Test
+  fun aServerThatNeverBecomesReadyIsStopped() {
+    val p = proc()
+    ready = { false }
+    assertEquals(
+      "llama-server was not ready within 1 s. Log $log: (no log yet)",
+      refused(),
+    )
+    assertEquals(1, p.stops)
+    assertEquals(List(4) { 250L }, sleeps)
+  }
+
+  @Test
+  fun somethingElseOnThePortIsStoppedAndRemembered() {
+    val p = proc()
+    ready = { throw Comp1337Exception("HTTP 404 from x") }
+    assertEquals("HTTP 404 from x", refused())
+    assertEquals(1, p.stops)
+    assertEquals("HTTP 404 from x", refused())
+    assertEquals(1, launches.size)
+  }
+
+  @Test
+  fun aCrashAfterServingIsReportedOnceThenRestarted() {
+    val p = proc()
+    supervisor.endpoint(install, true)
+    p.alive = false
+    p.code = 9
+    assertEquals(
+      "llama-server exited with code 9; it restarts on the next " +
+        "request. Log $log: (no log yet)",
+      refused(),
+    )
+    proc()
+    assertEquals(
+      "http://127.0.0.1:5001",
+      supervisor.endpoint(install, true),
+    )
+  }
+
+  @Test
+  fun anInterruptedWaitKeepsTheStartingServer() {
+    proc()
+    ready = script(false, true)
+    sleeper = { throw InterruptedException("typed again") }
+    assertFailsWith<InterruptedException> {
+      supervisor.endpoint(install, true)
+    }
+    sleeper = { sleeps += it }
+    assertEquals(
+      "http://127.0.0.1:5000",
+      supervisor.endpoint(install, true),
+    )
+    assertEquals(1, launches.size)
+    assertEquals(2, probes.size)
+  }
+
+  @Test
+  fun stopStopsTheCurrentServerAndToleratesNone() {
+    supervisor.stop()
+    val p = proc()
+    supervisor.endpoint(install, true)
+    supervisor.stop()
+    assertEquals(1, p.stops)
+  }
+
+  @Test
+  fun launchFailuresPropagateAndAreRetried() {
+    launchFailure = Comp1337Exception("Cannot start /srv/ls")
+    assertEquals("Cannot start /srv/ls", refused())
+    assertEquals("Cannot start /srv/ls", refused())
+    assertEquals(2, launches.size)
+  }
+
+  private fun fromAnotherThread(block: () -> Unit) {
+    val outcome = AtomicReference<Throwable?>()
+    val worker = thread {
+      try {
+        block()
+      } catch (t: Throwable) {
+        outcome.set(t)
+      }
+    }
+    worker.join(2_000)
+    assertFalse(worker.isAlive, "the lock was not released")
+    val failure = outcome.get()
+    if (failure != null && failure !is Comp1337Exception) throw failure
+  }
+
+  @Test
+  fun theLockIsReleasedAfterSuccessAndFailure() {
+    proc()
+    supervisor.endpoint(install, true)
+    fromAnotherThread { supervisor.endpoint(install, true) }
+    proc().alive = false
+    refused(gpu = false)
+    fromAnotherThread { supervisor.endpoint(install, false) }
+    supervisor.reset()
+    fromAnotherThread { supervisor.reset() }
+  }
+
+  @Test
+  fun anInterruptedCallerDoesNotWaitForTheLock() {
+    Thread.currentThread().interrupt()
+    assertFailsWith<InterruptedException> {
+      supervisor.endpoint(install, true)
+    }
+    Thread.currentThread().interrupt()
+    assertFailsWith<InterruptedException> { supervisor.reset() }
+    assertTrue(launches.isEmpty())
+  }
+
+  @Test
+  fun onlyTheEndOfALongLogIsQuoted() {
+    proc().alive = false
+    Files.createDirectories(log.parent)
+    Files.writeString(log, "y".repeat(5_000) + "x".repeat(4_000) + " END")
+    assertEquals(
+      "llama-server exited with code 0 during startup. Log $log: " +
+        "x".repeat(396) + " END",
+      refused(),
+    )
+  }
+
+  @Test
+  fun theQuoteIsCappedInLength() {
+    proc().alive = false
+    Files.createDirectories(log.parent)
+    Files.writeString(log, "z".repeat(4_200))
+    assertTrue(refused().endsWith(": " + "z".repeat(400)))
+  }
+}

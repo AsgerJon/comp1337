@@ -34,7 +34,7 @@ class CompletionEngine(
       health.success()?.let(notify)
       return CompletionCleaner.clean(raw, window.suffix)
     } catch (e: Comp1337Exception) {
-      health.failure(e.reason)?.let(notify)
+      health.failure(e.reason, e.fix)?.let(notify)
       return ""
     }
   }
@@ -51,7 +51,7 @@ class CompletionEngine(
       health.success()?.let(notify)
       return true
     } catch (e: Comp1337Exception) {
-      health.failure(e.reason)?.let(notify)
+      health.failure(e.reason, e.fix)?.let(notify)
       return false
     }
   }

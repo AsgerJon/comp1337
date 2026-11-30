@@ -32,20 +32,29 @@ class HealthTrackerTest {
   }
 
   @Test
+  fun failuresCarryTheirFixAndOthersCarryNone() {
+    val t = HealthTracker(1)
+    val fixable = assertNotNull(t.failure("missing", Fix.INSTALL_MANAGED))
+    assertEquals(Fix.INSTALL_MANAGED, fixable.fix)
+    assertNull(assertNotNull(t.success()).fix)
+    assertNull(assertNotNull(t.timeout(100)).fix)
+  }
+
+  @Test
   fun eachDistinctFailureIsAnnouncedOnce() {
     val t = HealthTracker(2)
-    val first = assertNotNull(t.failure("down"))
+    val first = assertNotNull(t.failure("down", null))
     assertEquals("down", first.message)
     assertTrue(first.isProblem)
-    assertNull(t.failure("down"))
-    assertEquals("other", assertNotNull(t.failure("other")).message)
-    assertEquals("down", assertNotNull(t.failure("down")).message)
+    assertNull(t.failure("down", null))
+    assertEquals("other", assertNotNull(t.failure("other", null)).message)
+    assertEquals("down", assertNotNull(t.failure("down", null)).message)
   }
 
   @Test
   fun recoveryIsAnnouncedOnceAndClearsTheProblem() {
     val t = HealthTracker(2)
-    t.failure("down")
+    t.failure("down", null)
     val recovered = assertNotNull(t.success())
     assertEquals(
       "Model server is answering again (was: down)",
@@ -53,7 +62,7 @@ class HealthTrackerTest {
     )
     assertFalse(recovered.isProblem)
     assertNull(t.success())
-    assertNotNull(t.failure("down"))
+    assertNotNull(t.failure("down", null))
   }
 
   @Test
@@ -93,7 +102,7 @@ class HealthTrackerTest {
   fun failureDoesNotResetTheTimeoutRun() {
     val t = HealthTracker(2)
     assertNull(t.timeout(100))
-    assertNotNull(t.failure("down"))
+    assertNotNull(t.failure("down", null))
     assertNotNull(t.timeout(100))
   }
 }

@@ -13,6 +13,9 @@ class CompletionConfigTest {
   fun defaultsAreValidAndCopiedThrough() {
     val c = defaultConfig()
     assertTrue(c.enabled)
+    assertSame(ServerMode.MANAGED, c.mode)
+    assertSame(ManagedModel.QWEN_1_5B, c.managedModel)
+    assertTrue(c.useGpu)
     assertSame(Backend.OPENAI, c.backend)
     assertEquals("http://127.0.0.1:1234/v1", c.endpoint)
     assertEquals("qwen2.5-coder-1.5b", c.model)
@@ -28,12 +31,39 @@ class CompletionConfigTest {
   fun nonDefaultValuesAreCopiedThrough() {
     val c = config {
       enabled = false
+      mode = "external"
+      managedModel = "qwen2.5-coder-7b"
+      useGpu = false
       backend = "llamacpp"
       fimTemplate = "codestral"
     }
     assertFalse(c.enabled)
+    assertSame(ServerMode.EXTERNAL, c.mode)
+    assertSame(ManagedModel.QWEN_7B, c.managedModel)
+    assertFalse(c.useGpu)
     assertSame(Backend.LLAMACPP, c.backend)
     assertSame(FimTemplate.CODESTRAL, c.fimTemplate)
+  }
+
+  @Test
+  fun managedModeIgnoresTheExternalServerFields() {
+    val c = config {
+      endpoint = "http://example.com/v1"
+      model = ""
+    }
+    assertSame(ServerMode.MANAGED, c.mode)
+    assertEquals("http://example.com/v1", c.endpoint)
+  }
+
+  @Test
+  fun managedEndpointSwitchesToLlamacppAndKeepsTheRest() {
+    val c = config { maxTokens = 9 }
+    val routed = c.withManagedEndpoint("http://127.0.0.1:4242")
+    assertSame(Backend.LLAMACPP, routed.backend)
+    assertEquals("http://127.0.0.1:4242", routed.endpoint)
+    assertEquals(9, routed.maxTokens)
+    assertSame(ServerMode.MANAGED, routed.mode)
+    assertSame(Backend.OPENAI, c.backend)
   }
 
   @Test
@@ -122,9 +152,15 @@ class CompletionConfigTest {
 
   @Test
   fun openaiNeedsAModelButLlamacppDoesNot() {
-    val e = assertFailsWith<Comp1337Exception> { config { model = " " } }
+    val e = assertFailsWith<Comp1337Exception> {
+      config {
+        mode = "external"
+        model = " "
+      }
+    }
     assertEquals("Model id is required for 'openai'", e.reason)
     val c = config {
+      mode = "external"
       backend = "llamacpp"
       model = ""
     }
@@ -135,12 +171,15 @@ class CompletionConfigTest {
   fun unknownIdsAreRejected() {
     assertFailsWith<Comp1337Exception> { config { backend = "ollama" } }
     assertFailsWith<Comp1337Exception> { config { fimTemplate = "x" } }
+    assertFailsWith<Comp1337Exception> { config { mode = "auto" } }
+    assertFailsWith<Comp1337Exception> { config { managedModel = "x" } }
   }
 
   @Test
   fun badEndpointIsRejectedBeforeAnythingElse() {
     val e = assertFailsWith<Comp1337Exception> {
       config {
+        mode = "external"
         endpoint = "http://example.com/v1"
         backend = "nope"
       }

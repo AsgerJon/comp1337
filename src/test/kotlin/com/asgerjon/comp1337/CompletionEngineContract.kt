@@ -124,6 +124,24 @@ abstract class CompletionEngineContract {
   }
 
   @Test
+  fun failureFixesReachTheNotice() {
+    model.answer = {
+      throw Comp1337Exception("missing", null, Fix.INSTALL_MANAGED)
+    }
+    assertEquals("", suggest())
+    assertSame(Fix.INSTALL_MANAGED, notices.single().fix)
+  }
+
+  @Test
+  fun warmupFailureFixesReachTheNotice() {
+    model.warmupAnswer = {
+      throw Comp1337Exception("missing", null, Fix.INSTALL_MANAGED)
+    }
+    assertFalse(warmup())
+    assertSame(Fix.INSTALL_MANAGED, notices.single().fix)
+  }
+
+  @Test
   fun repeatedFailuresAreAnnouncedOnce() {
     model.answer = { throw Comp1337Exception("boom") }
     assertEquals("", suggest())

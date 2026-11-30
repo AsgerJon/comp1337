@@ -16,24 +16,35 @@ class SmallTypesTest {
     assertEquals("outer", e.reason)
     assertEquals("outer", e.message)
     assertSame(cause, e.cause)
+    assertNull(e.fix)
     val bare = Comp1337Exception("bare")
     assertEquals("bare", bare.reason)
     assertEquals("bare", bare.message)
     assertNull(bare.cause)
+    assertNull(bare.fix)
+    val fixable = Comp1337Exception("f", cause, Fix.INSTALL_MANAGED)
+    assertSame(cause, fixable.cause)
+    assertSame(Fix.INSTALL_MANAGED, fixable.fix)
   }
 
   @Test
   fun noticeCarriesItsFields() {
-    val n = Notice("m", true)
+    val n = Notice("m", true, Fix.INSTALL_MANAGED)
     assertEquals("m", n.message)
     assertTrue(n.isProblem)
-    assertFalse(Notice("m", false).isProblem)
+    assertSame(Fix.INSTALL_MANAGED, n.fix)
+    val plain = Notice("m", false, null)
+    assertFalse(plain.isProblem)
+    assertNull(plain.fix)
   }
 
   @Test
   fun settingsDefaults() {
     val s = Comp1337Settings.State()
     assertTrue(s.enabled)
+    assertEquals("managed", s.mode)
+    assertEquals("qwen2.5-coder-1.5b", s.managedModel)
+    assertTrue(s.useGpu)
     assertEquals("openai", s.backend)
     assertEquals("http://127.0.0.1:1234/v1", s.endpoint)
     assertEquals("qwen2.5-coder-1.5b", s.model)

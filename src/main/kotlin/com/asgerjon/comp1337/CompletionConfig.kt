@@ -10,6 +10,9 @@ import java.net.URISyntaxException
  */
 data class CompletionConfig(
   val enabled: Boolean,
+  val mode: ServerMode,
+  val managedModel: ManagedModel,
+  val useGpu: Boolean,
   val backend: Backend,
   val endpoint: String,
   val model: String,
@@ -20,6 +23,10 @@ data class CompletionConfig(
   val timeoutMs: Int,
   val debounceMs: Int,
 ) {
+  /** This config aimed at the managed llama-server at [endpoint]. */
+  fun withManagedEndpoint(endpoint: String): CompletionConfig =
+    copy(backend = Backend.LLAMACPP, endpoint = endpoint)
+
   companion object {
     val MAX_TOKENS_RANGE: IntRange = 1..1024
     val PREFIX_CHARS_RANGE: IntRange = 0..64_000
@@ -29,15 +36,26 @@ data class CompletionConfig(
 
     private const val DIGITS = "0123456789"
 
-    /** Validates the persisted settings into a snapshot. */
+    /**
+     * Validates the persisted settings into a snapshot. The external
+     * server fields are only checked in external mode, where they are
+     * used; managed mode fills in its own endpoint per request.
+     */
     fun from(s: Comp1337Settings.State): CompletionConfig {
-      endpointProblem(s.endpoint)?.let { throw Comp1337Exception(it) }
+      val mode = ServerMode.fromId(s.mode)
+      val external = mode == ServerMode.EXTERNAL
+      if (external) {
+        endpointProblem(s.endpoint)?.let { throw Comp1337Exception(it) }
+      }
       val backend = Backend.fromId(s.backend)
-      if (backend == Backend.OPENAI && s.model.isBlank()) {
+      if (external && backend == Backend.OPENAI && s.model.isBlank()) {
         throw Comp1337Exception("Model id is required for 'openai'")
       }
       return CompletionConfig(
         enabled = s.enabled,
+        mode = mode,
+        managedModel = ManagedModel.fromId(s.managedModel),
+        useGpu = s.useGpu,
         backend = backend,
         endpoint = s.endpoint.trim().trimEnd('/'),
         model = s.model.trim(),

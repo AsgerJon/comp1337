@@ -2,34 +2,57 @@
 
 comp1337 ("comp elite") provides inline code completions in JetBrains
 IDEs from a fill-in-the-middle (FIM) model running on your own machine.
-Suggestions render as ghost text and accept with Tab. Nothing leaves the
-machine: endpoints that are not loopback are refused.
+Suggestions render as ghost text and accept with Tab. Your code never
+leaves the machine: completions only ever go to a loopback server.
 
-## How it works
+## Two ways to run the model
 
-- Implements the IntelliJ Platform inline completion extension point
-  (`com.intellij.inline.completion.provider`).
-- Typing triggers a request after a short debounce; the explicit
-  "show inline completion" action triggers one immediately. Every newer
-  keystroke cancels the request in flight, which aborts the HTTP exchange.
-- The text around the caret (windowed by prefix / suffix chars) goes to a
-  local server:
-  - **LM Studio / Ollama** (`backend = openai`):
-    `POST {endpoint}/completions` with a raw FIM prompt in the chosen
-    template and its stop tokens.
-  - **llama.cpp `llama-server`** (`backend = llamacpp`):
-    `POST {endpoint}/infill` with `input_prefix` / `input_suffix` and
-    `cache_prompt` for KV-cache reuse. The server builds the FIM prompt.
-- The answer is cleaned before display: mid-line it is cut to one line,
-  and text that repeats what already follows the caret is dropped.
-- Failures are reported, not swallowed: a bad setting, an unreachable
-  server, an HTTP error or a run of timeouts shows one notification per
-  distinct problem, and another when the server recovers.
-- A startup activity warms the model once per IDE session.
+### Managed mode (default)
 
-## FIM templates (`openai` backend)
+comp1337 downloads and runs the model server itself:
 
-| Id | Models | Prompt shape |
+1. On first use it shows a notification with **Download** and
+   **Use my own server**. Nothing is downloaded until you click Download
+   (or **Download now** in the settings).
+2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
+   26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
+   refuses either unless its size and SHA-256 match the pin. Files land
+   under the IDE system folder, in `comp1337/`, under content-addressed
+   names.
+3. It starts `llama-server` on a free loopback port, waits for
+   `/health`, and stops it when the IDE exits. A server that fails to
+   start is reported once (with the tail of its log) and not retried
+   until you change the settings or reinstall.
+
+| Model | Download | Notes |
+| --- | --- | --- |
+| Qwen2.5-Coder 0.5B | 0.5 GB | fine on CPU |
+| Qwen2.5-Coder 1.5B | 1.6 GB | default, about 2 GB VRAM |
+| Qwen2.5-Coder 7B | 8.1 GB | about 10 GB VRAM |
+
+All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
+Qwen2.5-Coder 3B is left out because of its research-only license.
+
+Builds exist for Linux and Windows (x64 and arm64, Vulkan) and macOS
+(Apple silicon and Intel, Metal). The Vulkan builds fall back to their
+bundled CPU backends when no Vulkan device is present. Turn off "Use the
+GPU" to force CPU.
+
+### External mode
+
+Point comp1337 at a server you run yourself:
+
+- **LM Studio / Ollama** (`backend = openai`):
+  `POST {endpoint}/completions` with a raw FIM prompt in the chosen
+  template and its stop tokens.
+- **llama.cpp `llama-server`** (`backend = llamacpp`):
+  `POST {endpoint}/infill` with `input_prefix` / `input_suffix` and
+  `cache_prompt` for KV-cache reuse.
+
+Only `localhost`, numeric `127.x.x.x` and loopback IPv6 such as `[::1]`
+are accepted; other host names are refused without a DNS lookup.
+
+| Template | Models | Prompt shape |
 | --- | --- | --- |
 | `qwen` | Qwen2.5-Coder, Qwen3-Coder | `<\|fim_prefix\|>P<\|fim_suffix\|>S<\|fim_middle\|>` |
 | `starcoder2` | StarCoder2 | `<fim_prefix>P<fim_suffix>S<fim_middle>` |
@@ -39,50 +62,38 @@ machine: endpoints that are not loopback are refused.
 
 Use a base (non-instruct) model for true FIM.
 
-## Recommended setup (RTX 5060, 8 GB VRAM)
+## How completions work
 
-Qwen2.5-Coder-1.5B, Q4_K_M GGUF (base variant) in LM Studio 0.3.15 or
-newer. About 1 GB of VRAM, leaving room for the KV cache; 64 tokens land
-well under a second on GPU.
-
-1. In LM Studio, download the model and load it with GPU offload at 100%
-   and context 4096.
-2. Run `lms server start`. It binds `127.0.0.1:1234` by default; keep
-   "Serve on Local Network" off.
-3. Run `curl http://127.0.0.1:1234/v1/models` and copy the exact model id.
-4. In the IDE, open Settings | Tools | comp1337 and set endpoint
-   `http://127.0.0.1:1234/v1`, backend `openai`, the model id from step 3
-   and FIM template `qwen`.
-
-Smoke-test the FIM path without the IDE:
-
-```bash
-curl http://127.0.0.1:1234/v1/completions \
-  -H 'Content-Type: application/json' -d '{
-  "model": "<id-from-/v1/models>",
-  "prompt": "<|fim_prefix|>def add(a, b):\n    return <|fim_suffix|>\n<|fim_middle|>",
-  "max_tokens": 16, "temperature": 0, "stream": false,
-  "stop": ["<|endoftext|>", "<|file_sep|>", "<|fim_prefix|>"]
-}'
-```
+- Implements the IntelliJ Platform inline completion extension point
+  (`com.intellij.inline.completion.provider`).
+- Typing triggers a request after a short debounce; the explicit
+  "show inline completion" action triggers one immediately. Every newer
+  keystroke cancels the request in flight, which aborts the HTTP exchange.
+- The answer is cleaned before display: mid-line it is cut to one line,
+  and text that repeats what already follows the caret is dropped.
+- Failures are reported, not swallowed: a bad setting, an unreachable
+  server, an HTTP error or a run of timeouts shows one notification per
+  distinct problem, and another when the server recovers.
+- A startup activity warms the model (and in managed mode starts the
+  server) once per IDE session.
 
 ## Settings
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | Enabled | true | | master switch |
-| Backend | `openai` | `openai`, `llamacpp` | HTTP dialect |
-| Endpoint | `http://127.0.0.1:1234/v1` | loopback only | server base URL |
-| Model | `qwen2.5-coder-1.5b` | required for `openai` | id from `/v1/models` |
-| FIM template | `qwen` | see above | `openai` only |
+| Mode | `managed` | `managed`, `external` | who runs the server |
+| Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
+| Use the GPU | true | | managed only; `-ngl 999` or `0` |
+| Backend | `openai` | `openai`, `llamacpp` | external only |
+| Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
+| Model | `qwen2.5-coder-1.5b` | required for `openai` | external only |
+| FIM template | `qwen` | see above | external `openai` only |
 | Max tokens | 64 | 1 to 1024 | generation budget |
 | Prefix chars | 4000 | 0 to 64000 | text before the caret |
 | Suffix chars | 1000 | 0 to 64000 | text after the caret |
 | Timeout (ms) | 1500 | 100 to 60000 | slower answers are dropped |
 | Debounce (ms) | 100 | 0 to 2000 | pause after typing |
-
-Accepted endpoint hosts are `localhost`, numeric `127.x.x.x` and loopback
-IPv6 such as `[::1]`. Other host names are refused without a DNS lookup.
 
 ## Compatibility
 
@@ -106,9 +117,10 @@ the compile target.
 `check` fails unless both gates pass:
 
 - **JaCoCo**: 100% line and branch coverage of every class except the
-  four IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
-  `Comp1337Configurable`, `WarmupStartupActivity`). Those only connect
-  platform types to the measured classes and need a running IDE.
+  five IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
+  `Comp1337Configurable`, `WarmupStartupActivity`, `InstallTask`). Those
+  only connect platform types to the measured classes and need a
+  running IDE.
 - **PIT** (`STRONGER` mutators): 100% mutation score over the same
   classes. To keep that honest for Kotlin:
   - Main sources compile without Kotlin's null-check intrinsics, since a
@@ -116,9 +128,16 @@ the compile target.
   - The engine tests run twice, with collaborators that suspend and
     with ones that answer immediately, so both paths of every
     suspension point are exercised.
-  - `pitest-kotlin-filter` drops exactly one provably equivalent mutant
-    per suspend function: the `throwOnFailure` call on entry to its
-    state machine, before anything can have failed.
+  - `pitest-kotlin-filter` drops two kinds of unkillable mutant: the
+    `throwOnFailure` call on entry to a suspend function's state machine
+    (nothing can have failed yet), and the `closeFinally` call of
+    Kotlin's `use {}` (skipping it only leaks a file descriptor, which a
+    test on Linux cannot observe).
+
+`ManagedSmokeTest` runs the real thing: it downloads the pinned
+llama-server and 0.5B model, starts the server and checks a completion.
+It needs network and about 600 MB, so it only runs with
+`COMP1337_SMOKE=1 ./gradlew test --tests '*ManagedSmokeTest'`.
 
 Reports land in `build/reports/jacoco` and `build/reports/pitest`.
 

@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * servers that watch for disconnects (llama-server) stop generating.
  * Coroutine callers wrap it in `runInterruptible`.
  */
-class ModelClient(private val warmupTimeoutMs: Int) {
+class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
   // HTTP/1.1: plain-http HTTP/2 would add an h2c upgrade to every call.
   private val http = HttpClient.newBuilder()
     .version(HttpClient.Version.HTTP_1_1)
@@ -29,7 +29,7 @@ class ModelClient(private val warmupTimeoutMs: Int) {
    * within the configured timeout. Raises [Comp1337Exception] on
    * transport errors, non-2xx responses and malformed bodies.
    */
-  fun complete(
+  override fun complete(
     prefix: String,
     suffix: String,
     config: CompletionConfig,
@@ -41,7 +41,7 @@ class ModelClient(private val warmupTimeoutMs: Int) {
    * a JIT model load can take several seconds. Returns false without a
    * request if a warmup was already attempted.
    */
-  fun warmupOnce(config: CompletionConfig): Boolean {
+  override fun warmupOnce(config: CompletionConfig): Boolean {
     if (!warmedUp.compareAndSet(false, true)) return false
     request("def warmup(", "):\n  pass\n", config, warmupTimeoutMs)
       ?: throw Comp1337Exception(

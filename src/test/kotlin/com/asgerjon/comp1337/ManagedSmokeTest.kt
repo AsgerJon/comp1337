@@ -1,0 +1,64 @@
+package com.asgerjon.comp1337
+
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.junit.jupiter.api.io.TempDir
+import java.net.http.HttpClient
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * End to end against the real pinned artifacts: downloads llama-server
+ * and the 0.5B model, starts the server and asks it for a completion.
+ * Needs network and about 600 MB, so it only runs with COMP1337_SMOKE=1.
+ */
+@EnabledIfEnvironmentVariable(named = "COMP1337_SMOKE", matches = "1")
+class ManagedSmokeTest {
+  @TempDir
+  lateinit var dir: Path
+
+  @Test
+  fun downloadsStartsAndCompletes() {
+    val installer = Installer(
+      dir,
+      Downloader(
+        HttpClient.newBuilder()
+          .followRedirects(HttpClient.Redirect.NORMAL)
+          .build()
+      ),
+    )
+    val supervisor = ServerSupervisor(
+      OsProcessLauncher(5_000),
+      HttpHealthProbe(HttpClient.newHttpClient()),
+      LoopbackPorts,
+      { System.currentTimeMillis() },
+      { Thread.sleep(it) },
+      installer.logFile,
+      180_000,
+    )
+    val runtime = ManagedRuntime(
+      System.getProperty("os.name"),
+      System.getProperty("os.arch"),
+      ServerBuild::of,
+      ManagedModel::artifact,
+      installer,
+      supervisor,
+    )
+    val c = config {
+      managedModel = "qwen2.5-coder-0.5b"
+      timeoutMs = 10_000
+    }
+    runtime.install(c) { _, _ -> }
+    try {
+      val backend = RoutingBackend(ModelClient(30_000), runtime)
+      assertTrue(backend.warmupOnce(c))
+      val raw = backend.complete("def add(a, b):\n    return ", "\n", c)
+      val text = CompletionCleaner.clean(assertNotNull(raw), "\n")
+      assertEquals("a + b", text)
+    } finally {
+      supervisor.stop()
+    }
+  }
+}

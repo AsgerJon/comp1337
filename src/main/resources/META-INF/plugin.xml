@@ -6,13 +6,19 @@
     <p>
       Inline code completions from a fill-in-the-middle model running on
       your own machine. Suggestions appear as ghost text and are accepted
-      with Tab.
+      with Tab. Your code never leaves the machine.
     </p>
     <p>
-      Talks to a loopback-only model server: LM Studio or Ollama through
-      <code>/v1/completions</code>, or llama.cpp <code>llama-server</code>
-      through <code>/infill</code>. Endpoints that are not loopback are
-      refused, so your code never leaves the machine.
+      <b>Managed mode</b> (default): after you click Download, comp1337
+      fetches a pinned llama.cpp <code>llama-server</code> build from
+      GitHub and a pinned Qwen2.5-Coder model from Hugging Face, checks
+      both against SHA-256 hashes, and runs the server on loopback for
+      you. Nothing is downloaded without that click.
+    </p>
+    <p>
+      <b>External mode</b>: use your own LM Studio or Ollama
+      (<code>/v1/completions</code>) or <code>llama-server</code>
+      (<code>/infill</code>). Endpoints that are not loopback are refused.
     </p>
     <p>Configure it under <b>Settings | Tools | comp1337</b>.</p>
   ]]></description>

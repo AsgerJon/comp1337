@@ -14,6 +14,9 @@ import com.intellij.openapi.components.Storage
 class Comp1337Settings : PersistentStateComponent<Comp1337Settings.State> {
   class State {
     var enabled: Boolean = true
+    var mode: String = ServerMode.MANAGED.id
+    var managedModel: String = ManagedModel.QWEN_1_5B.id
+    var useGpu: Boolean = true
     var backend: String = Backend.OPENAI.id
     var endpoint: String = "http://127.0.0.1:1234/v1"
     var model: String = "qwen2.5-coder-1.5b"
