@@ -9,8 +9,7 @@ import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val WARMUP =
-  Prompt("def warmup(", "):\n  pass\n", "warmup.py", listOf())
+private val WARMUP = Prompt("def warmup(", "):\n  pass\n")
 
 /**
  * Blocking HTTP client for the local model server. Interrupting the
@@ -32,7 +31,10 @@ class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
    * within the configured timeout. Raises [Comp1337Exception] on
    * transport errors, non-2xx responses and malformed bodies.
    */
-  override fun complete(prompt: Prompt, config: CompletionConfig): String? =
+  override fun complete(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Completion? =
     request(prompt, config, config.timeoutMs)
 
   /**
@@ -55,7 +57,7 @@ class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
     prompt: Prompt,
     config: CompletionConfig,
     timeoutMs: Int,
-  ): String? {
+  ): Completion? {
     val url = config.endpoint + ModelProtocol.path(config.backend)
     val body = ModelProtocol.body(prompt, config).toString()
     val request = HttpRequest.newBuilder(URI.create(url))

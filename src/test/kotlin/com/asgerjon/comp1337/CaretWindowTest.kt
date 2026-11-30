@@ -12,8 +12,7 @@ class CaretWindowTest {
   }
 
   private fun window(text: String, caret: Int): Pair<String, String>? =
-    CaretWindow.around(text, caret, narrow, "f.py")
-      ?.let { it.prefix to it.suffix }
+    CaretWindow.around(text, caret, narrow)?.let { it.prefix to it.suffix }
 
   @Test
   fun takesTheConfiguredCharsAroundTheCaret() {
@@ -60,13 +59,12 @@ class CaretWindowTest {
       prefixChars = 0
       suffixChars = 0
     }
-    assertNull(CaretWindow.around("abc", 1, none, "f.py"))
+    assertNull(CaretWindow.around("abc", 1, none))
     val prefixOnly = config {
       prefixChars = 10
       suffixChars = 0
     }
-    val w = assertNotNull(CaretWindow.around("abc", 1, prefixOnly, "g.kt"))
+    val w = assertNotNull(CaretWindow.around("abc", 1, prefixOnly))
     assertEquals("a" to "", w.prefix to w.suffix)
-    assertEquals("g.kt", w.fileName)
   }
 }

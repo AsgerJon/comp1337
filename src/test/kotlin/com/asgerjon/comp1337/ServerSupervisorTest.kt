@@ -28,6 +28,12 @@ class ServerSupervisorTest {
     now += it
   }
   private var nextPort = 5000
+  private val board = StatusBoard()
+  private val shown = mutableListOf<String>()
+
+  init {
+    board.listen { shown += "${it.kind.label}: ${it.detail}" }
+  }
 
   private val log: Path get() = dir.resolve("logs/server.log")
 
@@ -48,6 +54,7 @@ class ServerSupervisorTest {
       { sleeper(it) },
       log,
       1_000,
+      board,
     )
   }
 
@@ -80,6 +87,13 @@ class ServerSupervisorTest {
     assertEquals(log, logs.single())
     assertEquals(listOf(250L, 250L), sleeps)
     assertEquals(List(3) { "http://127.0.0.1:5000" }, probes)
+    assertEquals(
+      listOf(
+        "starting llama-server: Loading a.gguf on port 5000",
+        "ready: llama-server ready at http://127.0.0.1:5000",
+      ),
+      shown,
+    )
   }
 
   @Test

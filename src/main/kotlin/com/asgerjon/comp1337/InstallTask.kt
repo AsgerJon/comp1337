@@ -17,7 +17,9 @@ class InstallTask(
     service.runtime.install(config) { done, total ->
       indicator.checkCanceled()
       indicator.fraction = done.toDouble() / total
-      indicator.text2 = "${done / MB} / ${total / MB} MB"
+      val progress = "${done / MB} / ${total / MB} MB"
+      indicator.text2 = progress
+      service.status.show(StatusKind.DOWNLOADING, progress)
     }
   }
 
@@ -28,7 +30,12 @@ class InstallTask(
     service.warmupInBackground()
   }
 
+  override fun onCancel() {
+    service.status.show(StatusKind.NEEDS_DOWNLOAD, "Download cancelled")
+  }
+
   override fun onThrowable(error: Throwable) {
+    service.status.show(StatusKind.ERROR, "Download failed: $error")
     if (error !is Comp1337Exception) {
       super.onThrowable(error)
       return

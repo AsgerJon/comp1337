@@ -8,7 +8,10 @@ class RoutingBackend(
   private val client: ModelBackend,
   private val managed: EndpointResolver,
 ) : ModelBackend {
-  override fun complete(prompt: Prompt, config: CompletionConfig): String? =
+  override fun complete(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Completion? =
     client.complete(prompt, route(config))
 
   override fun warmupOnce(config: CompletionConfig): Boolean =

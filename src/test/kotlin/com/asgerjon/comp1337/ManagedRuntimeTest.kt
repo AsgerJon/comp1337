@@ -72,6 +72,7 @@ class ManagedRuntimeTest {
       {},
       installer.logFile,
       1_000,
+      StatusBoard(),
     )
     return ManagedRuntime(
       os,

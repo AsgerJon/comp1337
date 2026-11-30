@@ -62,38 +62,51 @@ are accepted; other host names are refused without a DNS lookup.
 
 Use a base (non-instruct) model for true FIM.
 
-## Learning your style
+## Training data for a personal LoRA
 
-comp1337 learns from what you keep, the way Cute IDE does, without any
-training:
+comp1337 collects training data for a LoRA that learns what you will
+likely type. Only suggestions are recorded, never what you type
+yourself:
 
-1. Every suggestion you accept with Tab is followed through your edits.
-   After the keep time (30 s by default) it is judged: still there, as
-   offered or changed a little (at least 0.5 alike), counts as **kept**;
-   undone, deleted or rewritten counts as **erased**.
-2. Each judgment is appended as one JSON line to `style-memory.jsonl` in
-   the IDE system folder, under `comp1337/`, with the code around it,
-   what was offered and what was kept. Nothing leaves the machine.
-3. Every prompt then shows the model up to 3 kept suggestions most like
-   the code before the caret (by shared identifiers, newest first among
-   equals, 2500 characters in all) as files of a repository, the format
-   Qwen2.5-Coder was trained on. Managed mode passes them as
-   llama-server's `input_extra`; in external mode they are written into
-   the prompt for the `qwen` template. Other templates get none.
+- **Accepted**, and still exactly as inserted when the keep time
+  (30 s by default) ends: a positive example.
+- **Undone** with Undo: a negative example, recorded the moment the
+  Undo removes or changes it.
+- **Edited or deleted by hand** within the keep time: not recorded,
+  since part of it probably helped and part did not.
 
-The file is also ready-made fine-tuning data, erased entries included.
-Settings | Tools | comp1337 shows how many suggestions were kept and has
-a **Forget learned style** button.
+Each example is one JSON line in `training-data.jsonl` in the IDE system
+folder, under `comp1337/`: the time, file, model, up to 1500 characters
+before the suggestion, the suggestion, and up to 500 after it. Nothing
+leaves the machine. Settings | Tools | comp1337 shows the counts and has
+a **Delete training data** button. Training the LoRA itself is not built
+yet.
 
 ## How completions work
 
 - Implements the IntelliJ Platform inline completion extension point
-  (`com.intellij.inline.completion.provider`).
+  (`com.intellij.inline.completion.provider`), registered first: the
+  IDE asks providers in order and takes the first willing one, so
+  otherwise JetBrains' bundled Full Line completion would answer every
+  request. Turn comp1337 off in its settings to get Full Line back.
 - Typing triggers a request after a short debounce; the explicit
   "show inline completion" action triggers one immediately. Every newer
   keystroke cancels the request in flight, which aborts the HTTP exchange.
-- The answer is cleaned before display: mid-line it is cut to one line,
-  and text that repeats what already follows the caret is dropped.
+- The answer is pruned before display:
+  - if the server stopped at the token limit, the unfinished last line
+    is dropped;
+  - the IDE parses the file as it would read with the suggestion
+    inserted, and the suggestion is cut where the innermost named
+    element around the caret (function, class) ends, so finishing the
+    current function never runs on into the next one;
+  - mid-line it is cut to one line, and text that repeats what already
+    follows the caret is dropped.
+- The status bar shows what comp1337 is doing: `comp1337 ●` ready,
+  `…` thinking or starting llama-server, `↓` needs download or
+  downloading, `⚠` error or timeouts, `○` off. The tooltip has the
+  detail (the exact error, the server's port, or "nothing to suggest
+  here" when the model answered with nothing usable); a click opens the
+  settings.
 - Failures are reported, not swallowed: a bad setting, an unreachable
   server, an HTTP error or a run of timeouts shows one notification per
   distinct problem, and another when the server recovers.
@@ -108,8 +121,7 @@ a **Forget learned style** button.
 | Mode | `managed` | `managed`, `external` | who runs the server |
 | Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
 | Use the GPU | true | | managed only; `-ngl 999` or `0` |
-| Learn my style | true | | show kept suggestions to the model |
-| Examples per prompt | 3 | 0 to 8 | kept suggestions shown |
+| Record accepted suggestions | true | | training data for the LoRA |
 | Keep time (s) | 30 | 1 to 600 | wait before judging an accept |
 | Backend | `openai` | `openai`, `llamacpp` | external only |
 | Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
@@ -145,7 +157,7 @@ the compile target.
 - **JaCoCo**: 100% line and branch coverage of every class except the
   six IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
   `Comp1337Configurable`, `WarmupStartupActivity`, `InstallTask`,
-  `StyleInsertHandler`). Those only connect platform types to the
+  `AcceptedSuggestionHandler`). Those only connect platform types to the
   measured classes and need a running IDE.
 - **PIT** (`STRONGER` mutators): 100% mutation score over the same
   classes. To keep that honest for Kotlin:

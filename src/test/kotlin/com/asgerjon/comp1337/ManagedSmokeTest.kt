@@ -37,6 +37,7 @@ class ManagedSmokeTest {
       { Thread.sleep(it) },
       installer.logFile,
       180_000,
+      StatusBoard(),
     )
     val runtime = ManagedRuntime(
       System.getProperty("os.name"),
@@ -54,14 +55,9 @@ class ManagedSmokeTest {
     try {
       val backend = RoutingBackend(ModelClient(30_000), runtime)
       assertTrue(backend.warmupOnce(c))
-      val prompt = Prompt(
-        "def add(a, b):\n    return ",
-        "\n",
-        "smoke.py",
-        listOf("def mul(a, b):\n    return a * b\n"),
-      )
+      val prompt = Prompt("def add(a, b):\n    return ", "\n")
       val raw = backend.complete(prompt, c)
-      val text = CompletionCleaner.clean(assertNotNull(raw), "\n")
+      val text = CompletionCleaner.clean(assertNotNull(raw).text, "\n")
       assertEquals("a + b", text)
     } finally {
       supervisor.stop()

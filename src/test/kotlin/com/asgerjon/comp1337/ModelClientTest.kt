@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class ModelClientTest {
   private val server = FakeModelServer()
   private val client = ModelClient(2_000)
-  private val ps = Prompt("P", "S", "a.py", listOf())
+  private val ps = Prompt("P", "S")
 
   @AfterTest
   fun stop() {
@@ -37,7 +37,7 @@ class ModelClientTest {
   @Test
   fun openaiRoundTrip() {
     server.reply = """{"choices":[{"text":"a + b"}]}"""
-    assertEquals("a + b", client.complete(ps, openai {}))
+    assertEquals("a + b", client.complete(ps, openai {})?.text)
     val seen = server.requests.single()
     assertEquals("POST", seen.method)
     assertEquals("/v1/completions", seen.path)
@@ -52,7 +52,7 @@ class ModelClientTest {
   fun llamacppRoundTrip() {
     server.reply = """{"content":"x"}"""
     val text = client.complete(ps, openai { backend = "llamacpp" })
-    assertEquals("x", text)
+    assertEquals("x", text?.text)
     val seen = server.requests.single()
     assertEquals("/v1/infill", seen.path)
     val body = JsonParser.parseString(seen.body).asJsonObject
@@ -64,7 +64,7 @@ class ModelClientTest {
     server.reply = """{"choices":[{"text":"ok"}]}"""
     for (status in listOf(200, 201, 299)) {
       server.status = status
-      assertEquals("ok", client.complete(ps, openai {}))
+      assertEquals("ok", client.complete(ps, openai {})?.text)
     }
   }
 

@@ -9,6 +9,8 @@ import com.intellij.codeInsight.inline.completion.elements.*
 import com.intellij.codeInsight.inline.completion.suggestion.*
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
+import com.intellij.psi.PsiFileFactory
+import com.intellij.psi.PsiNameIdentifierOwner
 
 /**
  * IDE glue for the inline completion extension point. The flow itself
@@ -18,7 +20,7 @@ class LocalCompletionProvider : InlineCompletionProvider {
   override val id: InlineCompletionProviderID =
     InlineCompletionProviderID("comp1337")
 
-  override val insertHandler = StyleInsertHandler()
+  override val insertHandler = AcceptedSuggestionHandler()
 
   override fun isEnabled(event: InlineCompletionEvent): Boolean =
     service<Comp1337Settings>().state.enabled &&
@@ -31,14 +33,18 @@ class LocalCompletionProvider : InlineCompletionProvider {
     val settings = service<Comp1337Settings>().state
     val direct = TriggerPolicy.isDirect(request.event)
     // endOffset is the caret; startOffset is before the typed character.
-    val text = engine.suggest(settings, direct) { config ->
+    val read: suspend (CompletionConfig) -> CaretWindow? = { config ->
       readAction {
         CaretWindow.around(
           request.document.charsSequence,
           request.endOffset,
           config,
-          request.file.name,
         )
+      }
+    }
+    val text = engine.suggest(settings, direct, read) { completion ->
+      if (completion.isEmpty()) completion else readAction {
+        scoped(request, completion)
       }
     }
     if (text.isEmpty()) return InlineCompletionSuggestion.Empty
@@ -48,5 +54,31 @@ class LocalCompletionProvider : InlineCompletionProvider {
           emit(InlineCompletionGrayTextElement(text))
         }
     }
+  }
+
+  /**
+   * Parses the file as it would read with [completion] at the caret and
+   * lets [ScopeCut] trim it to the named element around the caret.
+   */
+  private fun scoped(
+    request: InlineCompletionRequest,
+    completion: String,
+  ): String {
+    val caret = request.endOffset
+    val chars = request.document.charsSequence
+    val text = chars.subSequence(0, caret).toString() + completion +
+      chars.subSequence(caret, chars.length)
+    val copy = PsiFileFactory.getInstance(request.file.project)
+      .createFileFromText(request.file.name, request.file.language, text)
+    val spans = mutableListOf<Pair<Int, Int>>()
+    var element = copy.findElementAt(caret)
+    while (element != null) {
+      if (element is PsiNameIdentifierOwner) {
+        val range = element.textRange
+        spans.add(range.startOffset to range.endOffset)
+      }
+      element = element.parent
+    }
+    return ScopeCut.cut(completion, text, caret, spans)
   }
 }

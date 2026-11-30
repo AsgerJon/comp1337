@@ -1,48 +1,60 @@
 package com.asgerjon.comp1337
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * The whole completion flow minus the IDE: validate settings, debounce,
- * read the caret window, ask the model, clean the answer, and route
- * every user-fixable failure to [notify] via [health]. Cancellation is
- * never caught here, so stale requests die quietly.
+ * read the caret window, ask the model, prune and clean the answer,
+ * route every user-fixable failure to [notify] via [health], and keep
+ * [status] current for the status bar. Cancellation is never swallowed,
+ * so stale requests die quietly; a cancelled request puts the status
+ * back as it was.
  */
 class CompletionEngine(
   private val model: CompletionModel,
-  private val style: StyleSource,
   private val health: HealthTracker,
   private val notify: (Notice) -> Unit,
   private val sleep: suspend (Long) -> Unit,
+  private val status: StatusBoard,
 ) {
   /**
    * Returns the ghost text to show, or "" for none. [read] captures the
-   * caret window once the debounce has passed.
+   * caret window once the debounce has passed; [scope] cuts the answer
+   * at the end of the code construct around the caret, before it is
+   * cleaned. An answer cut off by the token limit loses its unfinished
+   * last line first.
    */
   suspend fun suggest(
     settings: Comp1337Settings.State,
     direct: Boolean,
     read: suspend (CompletionConfig) -> CaretWindow?,
+    scope: suspend (String) -> String,
   ): String {
     try {
       val config = CompletionConfig.from(settings)
-      if (!config.enabled) return ""
-      if (!direct) sleep(config.debounceMs.toLong())
-      val window = read(config) ?: return ""
-      val examples = if (config.learnStyle) {
-        style.examples(window.prefix, config.styleExamples)
-      } else {
-        listOf()
-      }
-      val prompt =
-        Prompt(window.prefix, window.suffix, window.fileName, examples)
-      val raw = model.complete(prompt, config)
-      if (raw == null) {
-        health.timeout(config.timeoutMs)?.let(notify)
+      if (!config.enabled) {
+        status.show(StatusKind.OFF, DISABLED)
         return ""
       }
-      health.success()?.let(notify)
-      return CompletionCleaner.clean(raw, window.suffix)
+      if (!direct) sleep(config.debounceMs.toLong())
+      val window = read(config) ?: return ""
+      val before = status.current()
+      status.show(StatusKind.THINKING, "Asking ${config.modelName}")
+      val text = try {
+        ask(config, window, scope)
+      } catch (e: CancellationException) {
+        status.restore(before)
+        throw e
+      } ?: return ""
+      val detail = if (text.isEmpty()) {
+        "Last request: nothing to suggest here"
+      } else {
+        "Last suggestion: ${text.length} characters from " + config.modelName
+      }
+      status.show(StatusKind.READY, detail)
+      return text
     } catch (e: Comp1337Exception) {
-      health.failure(e.reason, e.fix)?.let(notify)
+      failed(e)
       return ""
     }
   }
@@ -54,13 +66,56 @@ class CompletionEngine(
   suspend fun warmup(settings: Comp1337Settings.State): Boolean {
     try {
       val config = CompletionConfig.from(settings)
-      if (!config.enabled) return false
+      if (!config.enabled) {
+        status.show(StatusKind.OFF, DISABLED)
+        return false
+      }
       if (!model.warmupOnce(config)) return false
       health.success()?.let(notify)
+      status.show(StatusKind.READY, "${config.modelName} is warmed up")
       return true
     } catch (e: Comp1337Exception) {
-      health.failure(e.reason, e.fix)?.let(notify)
+      failed(e)
       return false
     }
+  }
+
+  /** The cleaned answer, or null if the model timed out. */
+  private suspend fun ask(
+    config: CompletionConfig,
+    window: CaretWindow,
+    scope: suspend (String) -> String,
+  ): String? {
+    val raw = model.complete(Prompt(window.prefix, window.suffix), config)
+    if (raw == null) {
+      health.timeout(config.timeoutMs)?.let(notify)
+      status.show(
+        StatusKind.SLOW,
+        "No answer within ${config.timeoutMs} ms",
+      )
+      return null
+    }
+    health.success()?.let(notify)
+    val whole = if (raw.truncated) {
+      raw.text.substringBeforeLast('\n', "")
+    } else {
+      raw.text
+    }
+    return CompletionCleaner.clean(scope(whole), window.suffix)
+  }
+
+  private fun failed(e: Comp1337Exception) {
+    health.failure(e.reason, e.fix)?.let(notify)
+    val kind = if (e.fix == Fix.INSTALL_MANAGED) {
+      StatusKind.NEEDS_DOWNLOAD
+    } else {
+      StatusKind.ERROR
+    }
+    status.show(kind, e.reason)
+  }
+
+  private companion object {
+    const val DISABLED =
+      "Completions are disabled in Settings | Tools | comp1337"
   }
 }

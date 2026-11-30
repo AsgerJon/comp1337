@@ -17,9 +17,8 @@ class Comp1337Settings : PersistentStateComponent<Comp1337Settings.State> {
     var mode: String = ServerMode.MANAGED.id
     var managedModel: String = ManagedModel.QWEN_1_5B.id
     var useGpu: Boolean = true
-    var learnStyle: Boolean = true
-    var styleExamples: Int = 3
-    var styleKeepSeconds: Int = 30
+    var recordFeedback: Boolean = true
+    var keepSeconds: Int = 30
     var backend: String = Backend.OPENAI.id
     var endpoint: String = "http://127.0.0.1:1234/v1"
     var model: String = "qwen2.5-coder-1.5b"

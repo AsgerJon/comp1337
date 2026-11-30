@@ -24,22 +24,23 @@ abstract class CompletionEngineContract {
   private val reads = mutableListOf<CompletionConfig>()
   private var sleepFailure: Throwable? = null
   private var readFailure: Throwable? = null
-  private var window: CaretWindow? =
-    CaretWindow("pre", ")\nnext", "mod.py")
-  private val styleAsks = mutableListOf<Pair<String, Int>>()
-  private var styleFailure: Comp1337Exception? = null
+  private var window: CaretWindow? = CaretWindow("pre", ")\nnext")
+  private val scoped = mutableListOf<String>()
+  private var scope: (String) -> String = { it }
 
   private suspend fun pause() {
     if (suspending) yield()
   }
 
+  private val board = StatusBoard()
+  private val shown = mutableListOf<String>()
+
+  init {
+    board.listen { shown += "${it.kind.label}: ${it.detail}" }
+  }
+
   private val engine = CompletionEngine(
     model,
-    { before, count ->
-      styleAsks += before to count
-      styleFailure?.let { throw it }
-      listOf("ex1", "ex2")
-    },
     HealthTracker(2),
     { notices += it },
     {
@@ -47,18 +48,28 @@ abstract class CompletionEngineContract {
       pause()
       sleepFailure?.let { failure -> throw failure }
     },
+    board,
   )
 
   private fun suggest(
     direct: Boolean = false,
     block: Comp1337Settings.State.() -> Unit = {},
   ): String = runBlocking {
-    engine.suggest(settings(block), direct) {
-      reads += it
-      pause()
-      readFailure?.let { failure -> throw failure }
-      window
-    }
+    engine.suggest(
+      settings(block),
+      direct,
+      {
+        reads += it
+        pause()
+        readFailure?.let { failure -> throw failure }
+        window
+      },
+      {
+        scoped += it
+        pause()
+        scope(it)
+      },
+    )
   }
 
   private fun warmup(
@@ -67,9 +78,13 @@ abstract class CompletionEngineContract {
 
   private fun messages(): List<String> = notices.map { it.message }
 
+  private val disabled =
+    "off: Completions are disabled in Settings | Tools | comp1337"
+
   @Test
   fun disabledDoesNothing() {
     assertEquals("", suggest { enabled = false })
+    assertEquals(listOf(disabled), shown)
     assertTrue(sleeps.isEmpty())
     assertTrue(reads.isEmpty())
     assertTrue(model.calls.isEmpty())
@@ -96,6 +111,7 @@ abstract class CompletionEngineContract {
   fun noWindowMeansNoRequest() {
     window = null
     assertEquals("", suggest())
+    assertTrue(shown.isEmpty())
     assertEquals(1, reads.size)
     assertTrue(model.calls.isEmpty())
     assertTrue(notices.isEmpty())
@@ -108,30 +124,61 @@ abstract class CompletionEngineContract {
     val call = model.calls.single()
     assertEquals("pre", call.prompt.prefix)
     assertEquals(")\nnext", call.prompt.suffix)
-    assertEquals("mod.py", call.prompt.fileName)
-    assertEquals(listOf("ex1", "ex2"), call.prompt.examples)
-    assertEquals(listOf("pre" to 3), styleAsks)
+    assertEquals(listOf("foo)  "), scoped)
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "ready: Last suggestion: 3 characters from qwen2.5-coder-1.5b",
+      ),
+      shown,
+    )
     assertSame(reads.single(), call.config)
     assertEquals(5, call.config.maxTokens)
     assertTrue(notices.isEmpty())
   }
 
   @Test
-  fun styleExamplesFollowTheSettings() {
-    model.answer = { "x" }
-    suggest { styleExamples = 5 }
-    assertEquals(listOf("pre" to 5), styleAsks)
-    suggest { learnStyle = false }
-    assertEquals(1, styleAsks.size)
-    assertEquals(listOf<String>(), model.calls.last().prompt.examples)
+  fun theScopeCutsBeforeTheAnswerIsCleaned() {
+    model.answer = { "foo()\nbar()" }
+    window = CaretWindow("pre", "")
+    scope = { it.substringBefore('\n') + "   " }
+    assertEquals("foo()", suggest())
+    assertEquals(listOf("foo()\nbar()"), scoped)
   }
 
   @Test
-  fun styleMemoryFailuresAreAnnounced() {
-    styleFailure = Comp1337Exception("bad memory", null, Fix.FORGET_STYLE)
+  fun scopeFailuresAreAnnounced() {
+    model.answer = { "x" }
+    scope = { throw Comp1337Exception("cannot parse") }
     assertEquals("", suggest())
-    assertTrue(model.calls.isEmpty())
-    assertSame(Fix.FORGET_STYLE, notices.single().fix)
+    assertEquals(listOf("cannot parse"), messages())
+  }
+
+  @Test
+  fun cancellationDuringScopingIsNeverSwallowed() {
+    model.answer = { "x" }
+    scope = { throw CancellationException("typed again") }
+    assertFailsWith<CancellationException> { suggest() }
+    assertTrue(notices.isEmpty())
+  }
+
+  @Test
+  fun aTruncatedAnswerLosesItsUnfinishedLine() {
+    model.answer = { "a = 1\nb = 2\nret" }
+    model.truncated = true
+    window = CaretWindow("pre", "")
+    assertEquals("a = 1\nb = 2", suggest())
+    model.answer = { "single" }
+    assertEquals("", suggest())
+    assertEquals(listOf("a = 1\nb = 2", ""), scoped)
+    assertTrue(notices.isEmpty())
+  }
+
+  @Test
+  fun aFinishedAnswerKeepsItsLastLine() {
+    model.answer = { "a = 1\nb = 2" }
+    window = CaretWindow("pre", "")
+    assertEquals("a = 1\nb = 2", suggest())
   }
 
   @Test
@@ -142,6 +189,7 @@ abstract class CompletionEngineContract {
     assertEquals("", suggest { timeoutMs = 700 })
     assertEquals(1, notices.size)
     assertTrue(messages().single().contains("within 700 ms"))
+    assertEquals("slow: No answer within 700 ms", shown.last())
   }
 
   @Test
@@ -150,6 +198,7 @@ abstract class CompletionEngineContract {
     assertEquals("", suggest())
     assertEquals(listOf("boom"), messages())
     assertTrue(notices.single().isProblem)
+    assertEquals("error: boom", shown.last())
   }
 
   @Test
@@ -159,6 +208,7 @@ abstract class CompletionEngineContract {
     }
     assertEquals("", suggest())
     assertSame(Fix.INSTALL_MANAGED, notices.single().fix)
+    assertEquals("needs download: missing", shown.last())
   }
 
   @Test
@@ -168,6 +218,7 @@ abstract class CompletionEngineContract {
     }
     assertFalse(warmup())
     assertSame(Fix.INSTALL_MANAGED, notices.single().fix)
+    assertEquals(listOf("needs download: missing"), shown)
   }
 
   @Test
@@ -207,6 +258,7 @@ abstract class CompletionEngineContract {
   fun cancellationDuringDebounceStopsEverything() {
     sleepFailure = CancellationException("typed again")
     assertFailsWith<CancellationException> { suggest() }
+    assertTrue(shown.isEmpty())
     assertTrue(reads.isEmpty())
     assertTrue(model.calls.isEmpty())
     assertTrue(notices.isEmpty())
@@ -225,11 +277,26 @@ abstract class CompletionEngineContract {
     model.answer = { throw CancellationException("stale") }
     assertFailsWith<CancellationException> { suggest() }
     assertTrue(notices.isEmpty())
+    assertEquals(
+      listOf("thinking: Asking qwen2.5-coder-1.5b", "ready: No request yet"),
+      shown,
+    )
+  }
+
+  @Test
+  fun anEmptyAnswerSaysSo() {
+    model.answer = { "   " }
+    assertEquals("", suggest())
+    assertEquals(
+      "ready: Last request: nothing to suggest here",
+      shown.last(),
+    )
   }
 
   @Test
   fun warmupSkippedWhenDisabled() {
     assertFalse(warmup { enabled = false })
+    assertEquals(listOf(disabled), shown)
     assertTrue(model.warmups.isEmpty())
     assertTrue(notices.isEmpty())
   }
@@ -237,6 +304,7 @@ abstract class CompletionEngineContract {
   @Test
   fun warmupUsesTheConfig() {
     assertTrue(warmup { maxTokens = 3 })
+    assertEquals(listOf("ready: qwen2.5-coder-1.5b is warmed up"), shown)
     assertEquals(3, model.warmups.single().maxTokens)
     assertTrue(notices.isEmpty())
   }
@@ -264,6 +332,7 @@ abstract class CompletionEngineContract {
     model.warmupAnswer = { false }
     assertFalse(warmup())
     assertEquals(listOf("no server"), messages())
+    assertEquals(listOf("error: no server"), shown)
   }
 
   @Test

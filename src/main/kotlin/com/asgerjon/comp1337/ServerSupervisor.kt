@@ -24,6 +24,7 @@ class ServerSupervisor(
   private val sleeper: Sleeper,
   private val log: Path,
   private val startupTimeoutMs: Long,
+  private val status: StatusBoard,
 ) {
   private val lock = ReentrantLock()
 
@@ -86,6 +87,10 @@ class ServerSupervisor(
       run.process.stop()
     }
     val port = ports.next()
+    status.show(
+      StatusKind.STARTING,
+      "Loading ${install.model.fileName} on port $port",
+    )
     val process = launcher.start(ServerCommand.argv(install, port, gpu), log)
     val fresh = RunningServer(
       key,
@@ -114,6 +119,10 @@ class ServerSupervisor(
       }
       if (ready) {
         run.ready = true
+        status.show(
+          StatusKind.READY,
+          "llama-server ready at ${run.endpoint}",
+        )
         return run.endpoint
       }
       if (ticker.nowMs() >= run.deadlineMs) {

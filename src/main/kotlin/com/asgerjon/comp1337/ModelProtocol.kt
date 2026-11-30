@@ -19,18 +19,15 @@ object ModelProtocol {
     Backend.LLAMACPP -> "/infill"
   }
 
-  /**
-   * JSON request body for [prompt]. Kept-suggestion examples go in as
-   * the files of a repository, the format Qwen2.5-Coder was trained on:
-   * llama-server builds that prompt itself from `input_extra`, and for
-   * the openai backend it is written out for the Qwen template. Other
-   * templates have no such format, so they are sent without examples.
-   */
+  /** JSON request body for [prompt]. */
   fun body(prompt: Prompt, config: CompletionConfig): JsonObject =
     when (config.backend) {
       Backend.OPENAI -> JsonObject().apply {
         addProperty("model", config.model)
-        addProperty("prompt", openaiPrompt(prompt, config.fimTemplate))
+        addProperty(
+          "prompt",
+          config.fimTemplate.prompt(prompt.prefix, prompt.suffix),
+        )
         addProperty("max_tokens", config.maxTokens)
         addProperty("temperature", 0.0)
         addProperty("stream", false)
@@ -39,9 +36,6 @@ object ModelProtocol {
       Backend.LLAMACPP -> JsonObject().apply {
         addProperty("input_prefix", prompt.prefix)
         addProperty("input_suffix", prompt.suffix)
-        if (prompt.examples.isNotEmpty()) {
-          add("input_extra", extraFiles(prompt))
-        }
         addProperty("n_predict", config.maxTokens)
         addProperty("temperature", 0.0)
         addProperty("cache_prompt", true)
@@ -49,41 +43,12 @@ object ModelProtocol {
       }
     }
 
-  /** The raw prompt for [template], with examples where it has a form. */
-  fun openaiPrompt(prompt: Prompt, template: FimTemplate): String {
-    val fim = template.prompt(prompt.prefix, prompt.suffix)
-    if (template != FimTemplate.QWEN || prompt.examples.isEmpty()) return fim
-    val ending = ending(prompt.fileName)
-    val files = StringBuilder("<|repo_name|>kept_suggestions")
-    for ((index, example) in prompt.examples.withIndex()) {
-      files.append("\n<|file_sep|>kept_${index + 1}$ending\n$example")
-    }
-    files.append("\n<|file_sep|>${prompt.fileName}\n$fim")
-    return files.toString()
-  }
-
-  private fun extraFiles(prompt: Prompt): JsonArray {
-    val ending = ending(prompt.fileName)
-    val files = JsonArray()
-    for ((index, example) in prompt.examples.withIndex()) {
-      files.add(
-        JsonObject().apply {
-          addProperty("filename", "kept_${index + 1}$ending")
-          addProperty("text", example)
-        }
-      )
-    }
-    return files
-  }
-
-  /** The extension of [fileName] with its dot, or "" if it has none. */
-  private fun ending(fileName: String): String {
-    val extension = fileName.substringAfterLast('.', "")
-    return if (extension.isEmpty()) "" else ".$extension"
-  }
-
-  /** Extracts the generated text from a successful response body. */
-  fun parse(backend: Backend, json: String): String {
+  /**
+   * Extracts the generated text from a successful response body, and
+   * whether it hit the token limit: `finish_reason: "length"` for the
+   * openai dialect, `stop_type: "limit"` for llama-server's `/infill`.
+   */
+  fun parse(backend: Backend, json: String): Completion {
     val root = try {
       JsonParser.parseString(json)
     } catch (e: Exception) {
@@ -92,17 +57,29 @@ object ModelProtocol {
         e,
       )
     }
-    val text = when (backend) {
+    val completion = when (backend) {
       Backend.OPENAI -> {
         val choices = obj(root)?.get("choices")
-        val first = (choices as? JsonArray)?.firstOrNull()
-        string(obj(first)?.get("text"))
+        val first = obj((choices as? JsonArray)?.firstOrNull())
+        completion(first, "text", "finish_reason", "length")
       }
-      Backend.LLAMACPP -> string(obj(root)?.get("content"))
+      Backend.LLAMACPP ->
+        completion(obj(root), "content", "stop_type", "limit")
     }
-    return text ?: throw Comp1337Exception(
+    return completion ?: throw Comp1337Exception(
       "Unexpected ${backend.id} response shape: ${snippet(json)}"
     )
+  }
+
+  private fun completion(
+    holder: JsonObject?,
+    textKey: String,
+    stopKey: String,
+    limit: String,
+  ): Completion? {
+    val found = holder ?: return null
+    val text = string(found.get(textKey)) ?: return null
+    return Completion(text, string(found.get(stopKey)) == limit)
   }
 
   /** Shortens a response body for inclusion in an error message. */

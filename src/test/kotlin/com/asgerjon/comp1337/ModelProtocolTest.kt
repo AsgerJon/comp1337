@@ -4,11 +4,12 @@ import com.google.gson.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class ModelProtocolTest {
-  private val plain = Prompt("P", "S", "a.py", listOf())
-  private val taught = Prompt("P", "S", "mod.kt", listOf("E1", "E2"))
+  private val plain = Prompt("P", "S")
 
   private fun stops(body: JsonObject): List<String> =
     body.getAsJsonArray("stop").map { it.asString }
@@ -79,62 +80,44 @@ class ModelProtocolTest {
   }
 
   @Test
-  fun qwenPromptsShowExamplesAsRepositoryFiles() {
-    assertEquals(
-      "<|repo_name|>kept_suggestions\n" +
-        "<|file_sep|>kept_1.kt\nE1\n" +
-        "<|file_sep|>kept_2.kt\nE2\n" +
-        "<|file_sep|>mod.kt\n" +
-        "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
-      ModelProtocol.openaiPrompt(taught, FimTemplate.QWEN),
-    )
-    val noEnding = Prompt("P", "S", "Makefile", listOf("E"))
-    assertEquals(
-      "<|repo_name|>kept_suggestions\n<|file_sep|>kept_1\nE\n" +
-        "<|file_sep|>Makefile\n" +
-        "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
-      ModelProtocol.openaiPrompt(noEnding, FimTemplate.QWEN),
-    )
-    val body = ModelProtocol.body(taught, config { mode = "external" })
-    assertEquals(
-      ModelProtocol.openaiPrompt(taught, FimTemplate.QWEN),
-      body.get("prompt").asString,
-    )
-  }
-
-  @Test
-  fun promptsWithoutExamplesOrQwenAreBare() {
-    assertEquals(
-      "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
-      ModelProtocol.openaiPrompt(plain, FimTemplate.QWEN),
-    )
-    for (t in FimTemplate.entries.filter { it != FimTemplate.QWEN }) {
-      assertEquals(t.prompt("P", "S"), ModelProtocol.openaiPrompt(taught, t))
-    }
-  }
-
-  @Test
-  fun llamacppSendsExamplesAsExtraFiles() {
-    val body = ModelProtocol.body(taught, config { backend = "llamacpp" })
-    val extra = body.getAsJsonArray("input_extra").map { it.asJsonObject }
-    assertEquals(listOf("kept_1.kt", "kept_2.kt"), extra.map {
-      it.get("filename").asString
-    })
-    assertEquals(listOf("E1", "E2"), extra.map { it.get("text").asString })
-    assertEquals(setOf("filename", "text"), extra[0].keySet())
-    assertEquals("P", body.get("input_prefix").asString)
-  }
-
-  @Test
   fun parsesOpenaiText() {
     val json = """{"choices":[{"text":" a + b"},{"text":"no"}]}"""
-    assertEquals(" a + b", ModelProtocol.parse(Backend.OPENAI, json))
+    val c = ModelProtocol.parse(Backend.OPENAI, json)
+    assertEquals(" a + b", c.text)
+    assertFalse(c.truncated)
   }
 
   @Test
   fun parsesLlamacppContent() {
     val json = """{"content":"x\ny","stop":true}"""
-    assertEquals("x\ny", ModelProtocol.parse(Backend.LLAMACPP, json))
+    val c = ModelProtocol.parse(Backend.LLAMACPP, json)
+    assertEquals("x\ny", c.text)
+    assertFalse(c.truncated)
+  }
+
+  @Test
+  fun tokenLimitStopsAreFlagged() {
+    fun openai(reason: String) = ModelProtocol.parse(
+      Backend.OPENAI,
+      """{"choices":[{"text":"t","finish_reason":$reason}]}""",
+    ).truncated
+    assertTrue(openai("\"length\""))
+    assertFalse(openai("\"stop\""))
+    assertFalse(openai("null"))
+    fun llama(type: String) = ModelProtocol.parse(
+      Backend.LLAMACPP,
+      """{"content":"t","stop_type":$type}""",
+    ).truncated
+    assertTrue(llama("\"limit\""))
+    assertFalse(llama("\"eos\""))
+    assertFalse(llama("\"length\""))
+    assertFalse(llama("3"))
+    assertFalse(
+      ModelProtocol.parse(
+        Backend.OPENAI,
+        """{"choices":[{"text":"t","stop_type":"limit"}]}""",
+      ).truncated
+    )
   }
 
   @Test

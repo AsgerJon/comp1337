@@ -6,10 +6,15 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.TextRange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,12 +36,17 @@ import java.time.Instant
 class LocalModelService(private val scope: CoroutineScope) : Disposable {
   private val root = PathManager.getSystemDir().resolve("comp1337")
 
-  /** What the user kept; examples for prompts, data for fine-tuning. */
-  val memory: StyleMemory = StyleMemory(root.resolve("style-memory.jsonl")) {
-    Instant.now().toString()
-  }
+  /** What the status bar widget shows. */
+  val status: StatusBoard = StatusBoard()
 
-  private val ledger = StyleLedger(memory) { System.currentTimeMillis() }
+  /** Accepted and undone suggestions: the personal LoRA's training data. */
+  val feedback: FeedbackLog =
+    FeedbackLog(root.resolve("training-data.jsonl")) {
+      Instant.now().toString()
+    }
+
+  private val ledger =
+    FeedbackLedger(feedback) { System.currentTimeMillis() }
 
   private val installer = Installer(
     root,
@@ -61,6 +71,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     { Thread.sleep(it) },
     installer.logFile,
     STARTUP_TIMEOUT_MS,
+    status,
   )
 
   val runtime: ManagedRuntime = ManagedRuntime(
@@ -79,7 +90,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     override suspend fun complete(
       prompt: Prompt,
       config: CompletionConfig,
-    ): String? = runInterruptible(Dispatchers.IO) {
+    ): Completion? = runInterruptible(Dispatchers.IO) {
       backend.complete(prompt, config)
     }
 
@@ -89,45 +100,71 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   val engine: CompletionEngine = CompletionEngine(
     model,
-    memory,
     HealthTracker(TIMEOUT_NOTICE_THRESHOLD),
     ::show,
-  ) { delay(it) }
+    { delay(it) },
+    status,
+  )
 
   /**
    * Called after a suggestion was inserted into [document] at [range]:
-   * follows that text with a range marker and judges it once the keep
-   * time has passed. Typing right after it is not part of it.
+   * follows that text with a range marker, records it as undone the
+   * moment an Undo removes or changes it, and otherwise checks it once
+   * the keep time has passed. Typing right after it is not part of it.
    */
-  fun accepted(document: Document, range: TextRange, fileName: String) {
+  fun accepted(
+    document: Document,
+    range: TextRange,
+    fileName: String,
+    project: Project,
+  ) {
     val config = try {
       CompletionConfig.from(service<Comp1337Settings>().state)
     } catch (e: Comp1337Exception) {
       show(Notice(e.reason, true, e.fix))
       return
     }
-    if (!config.learnStyle) return
+    if (!config.recordFeedback) return
     val marker = document.createRangeMarker(range)
     marker.isGreedyToLeft = false
     marker.isGreedyToRight = false
-    val keepMs = config.styleKeepSeconds * 1_000L
-    ledger.accepted(
+    val keepMs = config.keepSeconds * 1_000L
+    val current = {
+      if (marker.isValid) document.getText(marker.textRange) else null
+    }
+    val entry = ledger.accepted(
       document.immutableCharSequence,
       range.startOffset,
       range.endOffset,
       fileName,
       config.modelName,
       keepMs,
-    ) {
-      if (marker.isValid) document.getText(marker.textRange) else null
-    }
+      current,
+    )
+    val watch = Disposer.newDisposable("comp1337 accepted suggestion")
+    document.addDocumentListener(
+      object : DocumentListener {
+        override fun documentChanged(event: DocumentEvent) {
+          if (!UndoManager.getInstance(project).isUndoInProgress) return
+          if (current() == entry.suggestion) return
+          record { ledger.undone(entry) }
+          Disposer.dispose(watch)
+        }
+      },
+      watch,
+    )
     scope.launch {
       delay(keepMs + JUDGE_SLACK_MS)
-      try {
-        readAction { ledger.judgeDue() }
-      } catch (e: Comp1337Exception) {
-        show(Notice(e.reason, true, e.fix))
-      }
+      Disposer.dispose(watch)
+      readAction { record { ledger.judgeDue() } }
+    }
+  }
+
+  private fun record(block: () -> Any) {
+    try {
+      block()
+    } catch (e: Comp1337Exception) {
+      show(Notice(e.reason, true, e.fix))
     }
   }
 
@@ -161,10 +198,10 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     val notification = NotificationGroupManager.getInstance()
       .getNotificationGroup(NOTIFICATION_GROUP)
       .createNotification("comp1337", notice.message, type)
-    if (notice.fix == Fix.FORGET_STYLE) {
+    if (notice.fix == Fix.DELETE_FEEDBACK) {
       notification.addAction(
-        NotificationAction.createSimpleExpiring("Forget learned style") {
-          memory.forget()
+        NotificationAction.createSimpleExpiring("Delete training data") {
+          feedback.forget()
         }
       )
     }

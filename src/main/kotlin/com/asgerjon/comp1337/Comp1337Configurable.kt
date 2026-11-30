@@ -95,36 +95,34 @@ class Comp1337Configurable : Configurable {
             )
         }
       }
-      group("Learn my style") {
+      group("Personal LoRA training data") {
         row {
-          checkBox("Show the model suggestions I kept")
-            .bindSelected(s::learnStyle)
+          checkBox("Record accepted suggestions")
+            .bindSelected(s::recordFeedback)
             .comment(
-              "Each accepted suggestion is checked again after the keep " +
-                "time: still there (or changed a little) counts as kept. " +
-                "Kept ones most like the code at the caret go into the " +
-                "prompt as examples. Stored only on this machine."
+              "Only suggestions are recorded, never what you type. " +
+                "Accepted and untouched after the keep time: positive. " +
+                "Undone with Undo: negative. Edited or deleted by hand: " +
+                "not recorded. Stored only on this machine, for training " +
+                "a personal LoRA (training is not built yet)."
             )
         }
-        row("Examples per prompt:") {
-          intTextField(CompletionConfig.STYLE_EXAMPLES_RANGE)
-            .bindIntText(s::styleExamples)
-        }
         row("Keep time (s):") {
-          intTextField(CompletionConfig.STYLE_KEEP_SECONDS_RANGE)
-            .bindIntText(s::styleKeepSeconds)
+          intTextField(CompletionConfig.KEEP_SECONDS_RANGE)
+            .bindIntText(s::keepSeconds)
         }
         row {
-          val memory = service<LocalModelService>().memory
-          val kept = try {
-            "${memory.countKept()} suggestions kept so far"
+          val feedback = service<LocalModelService>().feedback
+          val counts = try {
+            "${feedback.count(FeedbackLabel.ACCEPTED)} accepted, " +
+              "${feedback.count(FeedbackLabel.UNDONE)} undone"
           } catch (e: Comp1337Exception) {
             e.reason
           }
-          val status = label(kept).component
-          button("Forget learned style") {
-            memory.forget()
-            status.text = "0 suggestions kept so far"
+          val status = label(counts).component
+          button("Delete training data") {
+            feedback.forget()
+            status.text = "0 accepted, 0 undone"
           }
         }
       }

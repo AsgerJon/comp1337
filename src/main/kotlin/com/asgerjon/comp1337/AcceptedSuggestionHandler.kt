@@ -7,9 +7,10 @@ import com.intellij.openapi.components.service
 
 /**
  * IDE glue: does the platform's usual post-insert work, then hands the
- * inserted range to [LocalModelService.accepted] for style learning.
+ * inserted range to [LocalModelService.accepted] to collect training
+ * data for the personal LoRA.
  */
-class StyleInsertHandler : InlineCompletionInsertHandler {
+class AcceptedSuggestionHandler : InlineCompletionInsertHandler {
   override fun afterInsertion(
     environment: InlineCompletionInsertEnvironment,
     elements: List<InlineCompletionElement>,
@@ -20,6 +21,7 @@ class StyleInsertHandler : InlineCompletionInsertHandler {
       environment.editor.document,
       environment.insertedRange,
       environment.file.name,
+      environment.file.project,
     )
   }
 }

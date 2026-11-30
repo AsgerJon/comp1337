@@ -6,7 +6,10 @@ interface CompletionModel {
    * Returns the raw completion, or null on timeout. Raises
    * [Comp1337Exception] on any other failure.
    */
-  suspend fun complete(prompt: Prompt, config: CompletionConfig): String?
+  suspend fun complete(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Completion?
 
   /**
    * Primes the model once per IDE session. Returns true if this call
