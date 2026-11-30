@@ -15,6 +15,7 @@ class FakeModelServer : AutoCloseable {
     val method: String,
     val path: String,
     val contentType: String?,
+    val authorization: String?,
     val body: String,
   )
 
@@ -51,6 +52,7 @@ class FakeModelServer : AutoCloseable {
           it.requestMethod,
           path,
           it.requestHeaders.getFirst("Content-Type"),
+          it.requestHeaders.getFirst("Authorization"),
           body,
         )
         Thread.sleep(delayMs)

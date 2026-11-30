@@ -10,9 +10,10 @@ import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Blocking HTTP client for the local model server. Interrupting the
- * calling thread aborts the exchange and closes the connection, so
- * servers that watch for disconnects (llama-server) stop generating.
+ * Blocking HTTP client for the local model server, sending the config's
+ * API key, if any, as a Bearer token. Interrupting the calling thread
+ * aborts the exchange and closes the connection, so servers that watch
+ * for disconnects (llama-server) stop generating.
  * Coroutine callers wrap it in `runInterruptible`.
  */
 class ModelClient(private val warmupTimeoutMs: Int) :
@@ -67,11 +68,14 @@ class ModelClient(private val warmupTimeoutMs: Int) :
   ): Completion? {
     val url = config.endpoint + ModelProtocol.path(config.backend)
     val body = ModelProtocol.body(prompt, config).toString()
-    val request = HttpRequest.newBuilder(URI.create(url))
+    val builder = HttpRequest.newBuilder(URI.create(url))
       .timeout(Duration.ofMillis(timeoutMs.toLong()))
       .header("Content-Type", "application/json")
       .POST(HttpRequest.BodyPublishers.ofString(body))
-      .build()
+    if (config.apiKey.isNotEmpty()) {
+      builder.header("Authorization", "Bearer ${config.apiKey}")
+    }
+    val request = builder.build()
     val response = try {
       http.send(request, HttpResponse.BodyHandlers.ofString())
     } catch (_: HttpTimeoutException) {

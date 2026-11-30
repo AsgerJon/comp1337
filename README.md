@@ -24,10 +24,26 @@ comp1337 downloads and runs the model server itself:
    start is reported once (with the tail of its log) and not retried
    until you change the settings or reinstall.
 
+The server is locked down so other users and processes on the machine,
+and web pages in your browser, cannot use it or watch your code go by:
+
+- Every start gets a fresh random 256-bit API key. comp1337 hands it to
+  `llama-server` in the `LLAMA_API_KEY` environment variable, not on
+  the command line (which every user can read in the process list), and
+  sends it as a Bearer token. Requests without it get HTTP 401; only
+  `/health` stays open.
+- `--no-slots` turns off `/slots`, which would show the prompts being
+  processed; `--no-webui` turns off the built-in chat page.
+- `--cors-origins localhost` refuses cross-origin requests, so no web
+  page can reach the server through your browser.
+- Inherited `LLAMA_*` environment variables are dropped before the
+  start, since `llama-server` reads most options from them; others
+  (such as GPU device selection) pass through.
+
 | Model | Download | Notes |
 | --- | --- | --- |
 | Qwen2.5-Coder 0.5B | 0.5 GB | fine on CPU |
-| Qwen2.5-Coder 1.5B | 1.6 GB | default, about 2 GB VRAM |
+| Qwen2.5-Coder 1.5B | 1.6 GB | default, about 3 GB VRAM |
 | Qwen2.5-Coder 7B | 8.1 GB | about 10 GB VRAM |
 
 All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
@@ -200,8 +216,9 @@ the compile target.
     test on Linux cannot observe).
 
 `ManagedSmokeTest` runs the real thing: it downloads the pinned
-llama-server and 0.5B model, starts the server and checks a completion.
-It needs network and about 600 MB, so it only runs with
+llama-server and 0.5B model, starts the server, checks a completion
+and checks that a request without the API key is refused. It needs
+network and about 600 MB, so it only runs with
 `COMP1337_SMOKE=1 ./gradlew test --tests '*ManagedSmokeTest'`.
 
 Reports land in `build/reports/jacoco` and `build/reports/pitest`.

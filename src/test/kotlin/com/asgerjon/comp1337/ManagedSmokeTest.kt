@@ -6,6 +6,7 @@ import java.net.http.HttpClient
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -33,6 +34,8 @@ class ManagedSmokeTest {
       OsProcessLauncher(5_000),
       HttpHealthProbe(HttpClient.newHttpClient()),
       LoopbackPorts,
+      SecureKeys,
+      System.getenv(),
       { System.currentTimeMillis() },
       { Thread.sleep(it) },
       installer.logFile,
@@ -63,6 +66,11 @@ class ManagedSmokeTest {
       val raw = backend.complete(prompt, c)
       val text = CompletionCleaner.clean(assertNotNull(raw).text, "\n")
       assertEquals("a + b", text)
+      val keyless = runtime.resolve(c).copy(apiKey = "")
+      val refused = assertFailsWith<Comp1337Exception> {
+        ModelClient(30_000).complete(prompt, keyless)
+      }
+      assertTrue(refused.reason.startsWith("HTTP 401 "), refused.reason)
     } finally {
       supervisor.stop()
     }

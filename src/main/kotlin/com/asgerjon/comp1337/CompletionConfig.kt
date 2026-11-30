@@ -7,6 +7,7 @@ import java.net.URISyntaxException
 /**
  * Validated, immutable snapshot of [Comp1337Settings.State]. Building one
  * raises [Comp1337Exception] on any invalid value instead of guessing.
+ * [apiKey] is empty except on a config aimed at the managed server.
  */
 data class CompletionConfig(
   val enabled: Boolean,
@@ -19,6 +20,7 @@ data class CompletionConfig(
   val keepSeconds: Int,
   val backend: Backend,
   val endpoint: String,
+  val apiKey: String,
   val model: String,
   val fimTemplate: FimTemplate,
   val maxTokens: Int,
@@ -45,15 +47,17 @@ data class CompletionConfig(
     get() = if (mode == ServerMode.MANAGED) managedModel.id else model
 
   /**
-   * This config aimed at the managed llama-server at [endpoint], with
-   * [timeoutMs] in place of the configured timeout.
+   * This config aimed at the managed llama-server at [endpoint], which
+   * wants [apiKey], with [timeoutMs] in place of the configured timeout.
    */
   fun withManagedEndpoint(
     endpoint: String,
+    apiKey: String,
     timeoutMs: Int,
   ): CompletionConfig = copy(
     backend = Backend.LLAMACPP,
     endpoint = endpoint,
+    apiKey = apiKey,
     timeoutMs = timeoutMs,
   )
 
@@ -99,6 +103,7 @@ data class CompletionConfig(
           inRange("Keep time (s)", s.keepSeconds, KEEP_SECONDS_RANGE),
         backend = backend,
         endpoint = s.endpoint.trim().trimEnd('/'),
+        apiKey = "",
         model = s.model.trim(),
         fimTemplate = FimTemplate.fromId(s.fimTemplate),
         maxTokens = inRange("Max tokens", s.maxTokens, MAX_TOKENS_RANGE),

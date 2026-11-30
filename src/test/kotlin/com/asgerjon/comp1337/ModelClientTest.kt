@@ -43,10 +43,20 @@ class ModelClientTest {
     assertEquals("POST", seen.method)
     assertEquals("/v1/completions", seen.path)
     assertEquals("application/json", seen.contentType)
+    assertNull(seen.authorization)
     assertEquals(
       "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
       prompt(seen.body),
     )
+  }
+
+  @Test
+  fun anApiKeyIsSentAsABearerToken() {
+    server.reply = """{"content":"x"}"""
+    val c = openai { backend = "llamacpp" }
+      .withManagedEndpoint(server.url(""), "s3cret", 1_000)
+    assertEquals("x", client.complete(ps, c)?.text)
+    assertEquals("Bearer s3cret", server.requests.single().authorization)
   }
 
   @Test

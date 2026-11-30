@@ -22,6 +22,8 @@ class OsProcessTest {
 
   private fun log(): Path = dir.resolve("logs/server.log")
 
+  private val path = mapOf("PATH" to System.getenv("PATH"))
+
   private fun awaitLog(vararg words: String) {
     val deadline = System.nanoTime() + 5_000_000_000
     while (System.nanoTime() < deadline) {
@@ -36,6 +38,7 @@ class OsProcessTest {
   fun aPoliteProcessStopsOnRequestAndLogsBothStreams() {
     val p = OsProcessLauncher(5_000).start(
       listOf("sh", "-c", "echo out; echo err 1>&2; exec sleep 30"),
+      path,
       log(),
     )
     awaitLog("out", "err")
@@ -53,6 +56,7 @@ class OsProcessTest {
         "-c",
         "trap '' TERM; echo ready; while :; do sleep 0.05; done",
       ),
+      path,
       log(),
     )
     awaitLog("ready")
@@ -67,11 +71,27 @@ class OsProcessTest {
   @Test
   fun aMissingBinaryIsReported() {
     val e = assertFailsWith<Comp1337Exception> {
-      OsProcessLauncher(100).start(listOf("/nonexistent/ls"), log())
+      OsProcessLauncher(100).start(
+        listOf("/nonexistent/ls"),
+        path,
+        log(),
+      )
     }
     assertTrue(
       e.reason.startsWith("Cannot start /nonexistent/ls: java.io."),
       e.reason,
     )
+  }
+
+  @Test
+  fun theProcessSeesExactlyTheGivenEnvironment() {
+    assertTrue(System.getenv().containsKey("HOME"))
+    val p = OsProcessLauncher(1_000).start(
+      listOf("sh", "-c", "echo \"k=${'$'}K home=${'$'}{HOME-unset}\""),
+      path + ("K" to "v"),
+      log(),
+    )
+    awaitLog("k=v home=unset")
+    p.stop()
   }
 }

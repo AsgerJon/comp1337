@@ -7,7 +7,9 @@ import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Keeps exactly one managed llama-server running for the current
- * installation and GPU choice. Blocking and thread-safe; waiting callers
+ * installation and GPU choice, each start with a fresh API key from
+ * [keys] and an environment built from [inherited] by
+ * [ServerCommand.environment]. Blocking and thread-safe; waiting callers
  * can be interrupted, and an interrupted wait leaves the starting server
  * for the next caller instead of killing it.
  *
@@ -20,6 +22,8 @@ class ServerSupervisor(
   private val launcher: ProcessLauncher,
   private val probe: HealthProbe,
   private val ports: PortSource,
+  private val keys: KeySource,
+  private val inherited: Map<String, String>,
   private val ticker: Ticker,
   private val sleeper: Sleeper,
   private val log: Path,
@@ -34,25 +38,20 @@ class ServerSupervisor(
   private var failure: Pair<List<String>, String>? = null
 
   /**
-   * A ready server's endpoint for [install] with a [context] of that many
+   * Access to a ready server for [install] with a [context] of that many
    * tokens, starting one if needed.
    */
-  fun endpoint(install: Installation, gpu: Boolean, context: Int): String {
+  fun access(
+    install: Installation,
+    gpu: Boolean,
+    context: Int,
+  ): ServerAccess {
     lock.lockInterruptibly()
     try {
       return locked(install, gpu, context)
     } finally {
       lock.unlock()
     }
-  }
-
-  /**
-   * When the current server became ready, or 0 if there is none ready.
-   * Racing a crash at worst reports 0, which reads as long ago.
-   */
-  fun readySinceMs(): Long {
-    val run = current ?: return 0
-    return run.readyAtMs
   }
 
   /** Forgets a remembered startup failure, allowing another attempt. */
@@ -78,7 +77,7 @@ class ServerSupervisor(
     install: Installation,
     gpu: Boolean,
     context: Int,
-  ): String {
+  ): ServerAccess {
     val key = listOf(
       install.executable.toString(),
       install.model.toString(),
@@ -92,7 +91,7 @@ class ServerSupervisor(
     val run = current
     if (run != null && run.key == key) {
       if (!run.ready) return await(run)
-      if (run.process.isAlive) return run.endpoint
+      if (run.process.isAlive) return run.access()
       current = null
       throw Comp1337Exception(
         "llama-server exited with code ${run.process.exitCode()}; it " +
@@ -109,18 +108,21 @@ class ServerSupervisor(
       "Loading ${install.model.fileName} on port $port",
     )
     val argv = ServerCommand.argv(install, port, gpu, context)
-    val process = launcher.start(argv, log)
+    val apiKey = keys.next()
+    val env = ServerCommand.environment(inherited, apiKey)
+    val process = launcher.start(argv, env, log)
     val fresh = RunningServer(
       key,
       process,
       "http://127.0.0.1:$port",
+      apiKey,
       ticker.nowMs() + startupTimeoutMs,
     )
     current = fresh
     return await(fresh)
   }
 
-  private fun await(run: RunningServer): String {
+  private fun await(run: RunningServer): ServerAccess {
     while (true) {
       if (!run.process.isAlive) {
         throw failure(
@@ -136,13 +138,12 @@ class ServerSupervisor(
         throw failure(run, e.reason)
       }
       if (ready) {
-        run.ready = true
-        run.readyAtMs = ticker.nowMs()
+        run.markReady(ticker.nowMs())
         status.show(
           StatusKind.READY,
           "llama-server ready at ${run.endpoint}",
         )
-        return run.endpoint
+        return run.access()
       }
       if (ticker.nowMs() >= run.deadlineMs) {
         run.process.stop()

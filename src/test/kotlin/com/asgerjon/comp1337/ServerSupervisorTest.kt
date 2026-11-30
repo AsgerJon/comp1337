@@ -16,6 +16,8 @@ class ServerSupervisorTest {
   lateinit var dir: Path
 
   private val launches = mutableListOf<List<String>>()
+  private val envs = mutableListOf<Map<String, String>>()
+  private var keyCount = 0
   private val logs = mutableListOf<Path>()
   private val processes = ArrayDeque<FakeProcess>()
   private var launchFailure: Comp1337Exception? = null
@@ -39,8 +41,9 @@ class ServerSupervisorTest {
 
   private val supervisor by lazy {
     ServerSupervisor(
-      { argv, l ->
+      { argv, env, l ->
         launches += argv
+        envs += env
         logs.add(l)
         launchFailure?.let { throw it }
         processes.removeFirst()
@@ -50,6 +53,8 @@ class ServerSupervisorTest {
         ready(it)
       },
       { nextPort++ },
+      { "key${keyCount++}" },
+      mapOf("PATH" to "/bin", "llama_arg_tools" to "all"),
       { now },
       { sleeper(it) },
       log,
@@ -72,7 +77,7 @@ class ServerSupervisorTest {
 
   private fun refused(gpu: Boolean = true): String =
     assertFailsWith<Comp1337Exception> {
-      supervisor.endpoint(install, gpu, 4096)
+      supervisor.access(install, gpu, 4096)
     }.reason
 
   @Test
@@ -81,7 +86,7 @@ class ServerSupervisorTest {
     ready = script(false, false, true)
     assertEquals(
       "http://127.0.0.1:5000",
-      supervisor.endpoint(install, true, 4096),
+      supervisor.access(install, true, 4096).endpoint,
     )
     assertEquals(
       ServerCommand.argv(install, 5000, true, 4096),
@@ -101,28 +106,38 @@ class ServerSupervisorTest {
 
   @Test
   fun readinessIsTimestamped() {
-    assertEquals(0, supervisor.readySinceMs())
-    val p = proc()
+    proc()
     ready = script(false, false, true)
-    supervisor.endpoint(install, true, 4096)
-    assertEquals(1_500, supervisor.readySinceMs())
+    assertEquals(1_500, supervisor.access(install, true, 4096).readyAtMs)
     now = 9_000
-    supervisor.endpoint(install, true, 4096)
-    assertEquals(1_500, supervisor.readySinceMs())
-    p.alive = false
-    assertFailsWith<Comp1337Exception> {
-      supervisor.endpoint(install, true, 4096)
-    }
-    assertEquals(0, supervisor.readySinceMs())
+    assertEquals(1_500, supervisor.access(install, true, 4096).readyAtMs)
+  }
+
+  @Test
+  fun everyStartGetsItsOwnKeyInItsEnvironmentOnly() {
+    proc()
+    proc()
+    val first = supervisor.access(install, true, 4096)
+    assertEquals("key0", first.apiKey)
+    assertEquals("key0", supervisor.access(install, true, 4096).apiKey)
+    assertEquals("key1", supervisor.access(install, false, 4096).apiKey)
+    assertEquals(
+      listOf(
+        mapOf("PATH" to "/bin", "LLAMA_API_KEY" to "key0"),
+        mapOf("PATH" to "/bin", "LLAMA_API_KEY" to "key1"),
+      ),
+      envs,
+    )
+    assertTrue(launches.flatten().none { it.startsWith("key") })
   }
 
   @Test
   fun aReadyServerIsReused() {
     proc()
-    supervisor.endpoint(install, true, 4096)
+    supervisor.access(install, true, 4096)
     assertEquals(
       "http://127.0.0.1:5000",
-      supervisor.endpoint(install, true, 4096),
+      supervisor.access(install, true, 4096).endpoint,
     )
     assertEquals(1, launches.size)
     assertEquals(1, probes.size)
@@ -133,17 +148,17 @@ class ServerSupervisorTest {
     val first = proc()
     proc()
     proc()
-    supervisor.endpoint(install, true, 4096)
+    supervisor.access(install, true, 4096)
     assertEquals(
       "http://127.0.0.1:5001",
-      supervisor.endpoint(install, false, 4096),
+      supervisor.access(install, false, 4096).endpoint,
     )
     assertEquals(1, first.stops)
     assertEquals(ServerCommand.argv(install, 5001, false, 4096), launches[1])
     val other = Installation(Path.of("/srv/ls"), Path.of("/m/b.gguf"))
     assertEquals(
       "http://127.0.0.1:5002",
-      supervisor.endpoint(other, false, 4096),
+      supervisor.access(other, false, 4096).endpoint,
     )
     assertEquals(3, launches.size)
   }
@@ -170,11 +185,11 @@ class ServerSupervisorTest {
     assertEquals(reason, refused())
     assertEquals(1, launches.size)
     proc()
-    supervisor.endpoint(install, false, 4096)
+    supervisor.access(install, false, 4096)
     assertEquals(2, launches.size)
     supervisor.reset()
     proc()
-    supervisor.endpoint(install, true, 4096)
+    supervisor.access(install, true, 4096)
     assertEquals(3, launches.size)
   }
 
@@ -203,7 +218,7 @@ class ServerSupervisorTest {
   @Test
   fun aCrashAfterServingIsReportedOnceThenRestarted() {
     val p = proc()
-    supervisor.endpoint(install, true, 4096)
+    supervisor.access(install, true, 4096)
     p.alive = false
     p.code = 9
     assertEquals(
@@ -214,7 +229,7 @@ class ServerSupervisorTest {
     proc()
     assertEquals(
       "http://127.0.0.1:5001",
-      supervisor.endpoint(install, true, 4096),
+      supervisor.access(install, true, 4096).endpoint,
     )
   }
 
@@ -224,12 +239,12 @@ class ServerSupervisorTest {
     ready = script(false, true)
     sleeper = { throw InterruptedException("typed again") }
     assertFailsWith<InterruptedException> {
-      supervisor.endpoint(install, true, 4096)
+      supervisor.access(install, true, 4096)
     }
     sleeper = { sleeps += it }
     assertEquals(
       "http://127.0.0.1:5000",
-      supervisor.endpoint(install, true, 4096),
+      supervisor.access(install, true, 4096).endpoint,
     )
     assertEquals(1, launches.size)
     assertEquals(2, probes.size)
@@ -239,7 +254,7 @@ class ServerSupervisorTest {
   fun stopStopsTheCurrentServerAndToleratesNone() {
     supervisor.stop()
     val p = proc()
-    supervisor.endpoint(install, true, 4096)
+    supervisor.access(install, true, 4096)
     supervisor.stop()
     assertEquals(1, p.stops)
   }
@@ -270,11 +285,11 @@ class ServerSupervisorTest {
   @Test
   fun theLockIsReleasedAfterSuccessAndFailure() {
     proc()
-    supervisor.endpoint(install, true, 4096)
-    fromAnotherThread { supervisor.endpoint(install, true, 4096) }
+    supervisor.access(install, true, 4096)
+    fromAnotherThread { supervisor.access(install, true, 4096) }
     proc().alive = false
     refused(gpu = false)
-    fromAnotherThread { supervisor.endpoint(install, false, 4096) }
+    fromAnotherThread { supervisor.access(install, false, 4096) }
     supervisor.reset()
     fromAnotherThread { supervisor.reset() }
   }
@@ -283,7 +298,7 @@ class ServerSupervisorTest {
   fun anInterruptedCallerDoesNotWaitForTheLock() {
     Thread.currentThread().interrupt()
     assertFailsWith<InterruptedException> {
-      supervisor.endpoint(install, true, 4096)
+      supervisor.access(install, true, 4096)
     }
     Thread.currentThread().interrupt()
     assertFailsWith<InterruptedException> { supervisor.reset() }

@@ -69,6 +69,9 @@ intellijPlatform {
       <ul>
         <li>Managed mode: one-click download of a pinned, checksummed
           llama-server and Qwen2.5-Coder model, run on loopback.</li>
+        <li>The managed server demands a fresh random API key per start
+          (passed by environment, not command line) and has /slots, the
+          web UI and cross-origin requests turned off.</li>
         <li>Status bar indicator: ready, thinking, downloading, error,
           with the reason in its tooltip.</li>
         <li>Suggestions are cut at the end of the function around the

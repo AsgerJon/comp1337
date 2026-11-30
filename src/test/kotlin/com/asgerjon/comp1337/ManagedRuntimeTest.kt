@@ -63,12 +63,14 @@ class ManagedRuntimeTest {
     )
     val installer = Installer(dir, Downloader(HttpClient.newHttpClient()))
     val supervisor = ServerSupervisor(
-      { argv, _ ->
+      { argv, _, _ ->
         launches += argv
         processes.removeFirst()
       },
       { true },
       { 6000 },
+      { "secret" },
+      mapOf(),
       { now },
       {},
       installer.logFile,
@@ -134,6 +136,7 @@ class ManagedRuntimeTest {
     }
     val first = r.resolve(c)
     assertEquals("http://127.0.0.1:6000", first.endpoint)
+    assertEquals("secret", first.apiKey)
     assertSame(Backend.LLAMACPP, first.backend)
     assertEquals(1_200, first.timeoutMs)
     assertEquals(

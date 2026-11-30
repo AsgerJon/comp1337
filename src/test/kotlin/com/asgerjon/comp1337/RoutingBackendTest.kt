@@ -36,7 +36,7 @@ class RoutingBackendTest {
 
   private val routing = RoutingBackend(client) {
     resolved += it
-    it.withManagedEndpoint("http://127.0.0.1:7000", 999)
+    it.withManagedEndpoint("http://127.0.0.1:7000", "k", 999)
   }
 
   @Test
@@ -58,6 +58,7 @@ class RoutingBackendTest {
     for (sent in completes + warmups) {
       assertEquals("http://127.0.0.1:7000", sent.endpoint)
       assertEquals(999, sent.timeoutMs)
+      assertEquals("k", sent.apiKey)
       assertSame(Backend.LLAMACPP, sent.backend)
     }
     assertEquals(listOf(c, c), resolved)

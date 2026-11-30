@@ -16,7 +16,9 @@
       fetches a pinned llama.cpp <code>llama-server</code> build from
       GitHub and a pinned Qwen2.5-Coder model from Hugging Face, checks
       both against SHA-256 hashes, and runs the server on loopback for
-      you. Nothing is downloaded without that click.
+      you, behind a fresh random API key and with its monitoring
+      endpoint, web UI and cross-origin access turned off. Nothing is
+      downloaded without that click.
     </p>
     <p>
       <b>External mode</b>: use your own LM Studio or Ollama

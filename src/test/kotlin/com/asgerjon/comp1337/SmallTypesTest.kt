@@ -70,4 +70,12 @@ class SmallTypesTest {
     assertSame(loaded, service.state)
     assertNotSame(initial, service.state)
   }
+
+  @Test
+  fun secureKeysAreFresh256BitHex() {
+    val a = SecureKeys.next()
+    val b = SecureKeys.next()
+    assertTrue(Regex("[0-9a-f]{64}").matches(a), a)
+    assertTrue(a != b)
+  }
 }

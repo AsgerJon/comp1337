@@ -69,6 +69,8 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     OsProcessLauncher(STOP_GRACE_MS),
     HttpHealthProbe(probes),
     LoopbackPorts,
+    SecureKeys,
+    System.getenv(),
     { System.currentTimeMillis() },
     { Thread.sleep(it) },
     installer.logFile,

@@ -211,7 +211,10 @@ class ManagedCatalogTest {
       "/opt/ls", "-m", "/m/q.gguf", "--host", "127.0.0.1", "--port", "4242",
       "-c", "32768", "-np", "1",
     )
-    val tail = listOf("-b", "1024", "-ub", "1024", "--cache-reuse", "256")
+    val tail = listOf(
+      "-b", "1024", "-ub", "1024", "--cache-reuse", "256",
+      "--no-slots", "--no-webui", "--cors-origins", "localhost",
+    )
     assertEquals(
       common + listOf("-ngl", "999") + tail,
       ServerCommand.argv(install, 4242, true, 32_768),
@@ -220,5 +223,27 @@ class ManagedCatalogTest {
       common + listOf("-ngl", "0") + tail,
       ServerCommand.argv(install, 4242, false, 32_768),
     )
+  }
+
+  @Test
+  fun serverEnvironmentDropsLlamaVariablesAndAddsTheKey() {
+    val inherited = mapOf(
+      "PATH" to "/bin",
+      "GGML_VK_VISIBLE_DEVICES" to "0",
+      "LLAMA_ARG_HOST" to "0.0.0.0",
+      "Llama_Arg_Tools" to "all",
+      "LLAMA_API_KEY" to "theirs",
+      "MY_LLAMA_" to "kept",
+    )
+    assertEquals(
+      mapOf(
+        "PATH" to "/bin",
+        "GGML_VK_VISIBLE_DEVICES" to "0",
+        "MY_LLAMA_" to "kept",
+        "LLAMA_API_KEY" to "k",
+      ),
+      ServerCommand.environment(inherited, "k"),
+    )
+    assertEquals("LLAMA_API_KEY", ServerCommand.API_KEY_ENV)
   }
 }
