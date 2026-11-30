@@ -1,6 +1,6 @@
 # comp1337
 
-comp1337 ("comp elite") provides inline code completions in JetBrains
+comp1337 provides inline code completions in JetBrains
 IDEs from a fill-in-the-middle (FIM) model running on your own machine.
 Suggestions render as ghost text and accept with Tab. Your code never
 leaves the machine: completions only ever go to a loopback server.
