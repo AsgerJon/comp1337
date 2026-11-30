@@ -212,8 +212,8 @@ class ManagedCatalogTest {
   fun serverCommandLine() {
     val install = Installation(Path.of("/opt/ls"), Path.of("/m/q.gguf"))
     val common = listOf(
-      "/opt/ls", "-m", "/m/q.gguf", "--host", "127.0.0.1", "--port", "4242",
-      "-c", "32768", "-np", "1",
+      install.executable.toString(), "-m", install.model.toString(),
+      "--host", "127.0.0.1", "--port", "4242", "-c", "32768", "-np", "1",
     )
     val tail = listOf(
       "-b", "1024", "-ub", "1024", "--cache-reuse", "256",

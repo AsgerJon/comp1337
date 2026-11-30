@@ -1,5 +1,6 @@
 package com.asgerjon.comp1337
 
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
@@ -44,6 +45,9 @@ class TarExtractorTest {
 
   @Test
   fun executeBitsAreHonoured() {
+    // Windows has no execute bit (every file reads as executable), and
+    // tarballs are only unpacked for Linux and macOS.
+    assumeFalse(System.getProperty("os.name").startsWith("Windows"))
     extract(
       tar(
         tarFile("run", byteArrayOf(1), mode = "0000755\u0000"),
@@ -73,9 +77,10 @@ class TarExtractorTest {
 
   @Test
   fun nulTypeIsARegularFile() {
-    val h = tarHeader("nul", '\u0000', 2)
+    // Not named "nul": that is the null device on Windows.
+    val h = tarHeader("untyped", '\u0000', 2)
     extract(tar(h, "hi".encodeToByteArray(), ByteArray(510)))
-    assertEquals("hi", text("nul"))
+    assertEquals("hi", text("untyped"))
   }
 
   @Test
