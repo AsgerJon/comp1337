@@ -232,6 +232,36 @@ and nobody plans to.
 So, in the words of a certain San Francisco police inspector: you've
 got to ask yourself one question: "Do I feel lucky?" Well, do ya, punk?
 
+## License and disclaimer
+
+comp1337 is licensed by its developer under the Apache License 2.0
+(see `LICENSE`). JetBrains is not a party to this license.
+
+This is made available as is, with no promise of any functionality or
+of being fit for any purpose. By using this plugin, you accept that you
+alone are responsible for any damages, perceived or realized, that you
+may experience, with no regard for what part comp1337 may have played.
+
+The comp1337 plugin is a random word generator that uses a random
+predictor to predict what you might wish to write. It makes *no*
+attempt to provide true or correct guesses. It aims only at guessing
+your next line of code.
+
+## LIMITATION OF LIABILITY
+
+**TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT WILL
+THE DEVELOPER OR ANY CONTRIBUTOR OF COMP1337 BE LIABLE TO YOU OR TO ANY
+THIRD PARTY FOR ANY DAMAGES WHATSOEVER, WHETHER DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY OR CONSEQUENTIAL (INCLUDING, BUT NOT
+LIMITED TO, LOSS OF DATA, LOSS OF WORK, LOST PROFITS, BUSINESS
+INTERRUPTION, OR DAMAGE TO HARDWARE OR SOFTWARE), HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY OR TORT
+(INCLUDING NEGLIGENCE), ARISING IN ANY WAY OUT OF THE USE OF, OR THE
+INABILITY TO USE, THIS PLUGIN, ITS SUGGESTIONS, OR THE SERVER AND MODELS
+IT DOWNLOADS AND RUNS, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGES. COMP1337 IS FREE OF CHARGE, AND THE TOTAL LIABILITY OF ITS
+DEVELOPER AND CONTRIBUTORS IS ZERO (0).**
+
 ## Build and test
 
 Needs JDK 21. The first build downloads PyCharm 2026.1 (several GB) as
