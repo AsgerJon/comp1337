@@ -132,7 +132,7 @@ the prompt, and llama-server caches it.
   code model imitates what it sees, so showing it would backfire).
 - **Edited or deleted by hand** within the keep time: not recorded.
 
-Each entry is one JSON line in `training-data.jsonl` in the IDE system
+Each entry is one JSON line in `history.jsonl` in the IDE system
 folder, under `comp1337/`: the time, file, model, up to 1500 characters
 before the suggestion, the suggestion, and up to 500 after it. Nothing
 leaves the machine.

@@ -1,8 +1,8 @@
 package com.asgerjon.comp1337
 
 /**
- * Turns accepted suggestions into training examples for the personal
- * LoRA. Only suggestions are ever recorded, never what the user types:
+ * Turns accepted suggestions into history entries. Only suggestions are
+ * ever recorded, never what the user types:
  * - undone with Undo: recorded at once as [FeedbackLabel.UNDONE];
  * - exactly as inserted when the keep time ends: [FeedbackLabel.ACCEPTED];
  * - edited or deleted by hand in the meantime: dropped, since part of it

@@ -13,7 +13,9 @@ class FeedbackLedgerTest {
   lateinit var dir: Path
 
   private var now = 1_000L
-  private val log by lazy { FeedbackLog(dir.resolve("t.jsonl")) { "t" } }
+  private val log by lazy {
+    FeedbackLog(dir.resolve("t.jsonl"), dir.resolve("old.jsonl")) { "t" }
+  }
   private val ledger by lazy { FeedbackLedger(log) { now } }
 
   @Test

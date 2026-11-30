@@ -202,7 +202,7 @@ class InstallerTest {
     val b = build(serverArchive)
     installer.install(b, modelA) { _, _ -> }
     junk("downloads/x.partial", 4)
-    val history = junk("training-data.jsonl", 9)
+    val history = junk("history.jsonl", 9)
     val log = junk("logs/llama-server.log", 6)
     assertEquals(3_014, installer.downloadedBytes())
     assertEquals(3_014, installer.deleteAll())

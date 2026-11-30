@@ -5,6 +5,6 @@ enum class Fix {
   /** Download llama-server and the selected model for managed mode. */
   INSTALL_MANAGED,
 
-  /** Delete the training data file, which could not be read. */
+  /** Delete the history file, which could not be read. */
   DELETE_FEEDBACK,
 }
