@@ -2,11 +2,13 @@ package com.asgerjon.comp1337
 
 import org.junit.jupiter.api.io.TempDir
 import java.net.http.HttpClient
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -171,5 +173,28 @@ class ManagedRuntimeTest {
       runtime(os = "Solaris").resolve(config {})
     }
     assertTrue(e.reason.startsWith("Managed mode has no llama-server"))
+  }
+
+  @Test
+  fun installingPrunesAndDeletingStopsTheServerFirst() {
+    val stale = dir.resolve("models/000000000000-old.gguf")
+    Files.createDirectories(stale.parent)
+    Files.write(stale, ByteArray(5))
+    val r = runtime()
+    r.install(config {}) { _, _ -> }
+    assertFalse(Files.exists(stale))
+    assertEquals(
+      listOf(ManagedModel.QWEN_1_5B) + ManagedModel.entries,
+      models,
+    )
+    assertEquals(11, r.downloadedBytes())
+    val p = FakeProcess(true, 0)
+    processes += p
+    r.resolve(config {})
+    assertEquals(11, r.deleteDownloads())
+    assertEquals(1, p.stops)
+    assertEquals(0, r.downloadedBytes())
+    val e = assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
+    assertSame(Fix.INSTALL_MANAGED, e.fix)
   }
 }

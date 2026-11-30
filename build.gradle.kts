@@ -74,6 +74,8 @@ intellijPlatform {
           web UI and cross-origin requests turned off.</li>
         <li>External mode: optional API token, sent as a Bearer token and
           kept in the IDE password storage.</li>
+        <li>Downloads of older pins are deleted after each install, and
+          Settings has a Delete downloaded files button.</li>
         <li>External mode is marked as advanced, with a setup guide linked
           from the settings page and from its error notices.</li>
         <li>Status bar indicator: ready, thinking, downloading, error,

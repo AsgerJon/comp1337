@@ -56,17 +56,33 @@ class ManagedRuntime(
     megabytes(installer.pendingBytes(build(), models(config.managedModel)))
 
   /**
-   * Installs what [config] needs and clears any remembered startup
-   * failure, so the next request starts the fresh installation.
+   * Installs what [config] needs, deletes files no current pin uses, and
+   * clears any remembered startup failure, so the next request starts
+   * the fresh installation. Models of the other current pins are kept,
+   * so switching back needs no download.
    */
   fun install(
     config: CompletionConfig,
     progress: InstallProgress,
   ): Installation {
-    val model = models(config.managedModel)
-    val install = installer.install(build(), model, progress)
+    val build = build()
+    val install =
+      installer.install(build, models(config.managedModel), progress)
+    installer.prune(build, ManagedModel.entries.map(models))
     supervisor.reset()
     return install
+  }
+
+  /** Bytes the downloaded server builds and models take. */
+  fun downloadedBytes(): Long = installer.downloadedBytes()
+
+  /**
+   * Stops the server and deletes every downloaded file, returning the
+   * bytes freed. The next request offers the download again.
+   */
+  fun deleteDownloads(): Long {
+    supervisor.stop()
+    return installer.deleteAll()
   }
 
   private fun build(): ServerBuild = builds(Platform.detect(osName, osArch))

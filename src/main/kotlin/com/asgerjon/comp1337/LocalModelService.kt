@@ -5,6 +5,8 @@ import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.command.undo.UndoManager
@@ -23,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.net.http.HttpClient
+import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 
@@ -35,7 +38,8 @@ import java.time.Instant
  */
 @Service(Service.Level.APP)
 class LocalModelService(private val scope: CoroutineScope) : Disposable {
-  private val root = PathManager.getSystemDir().resolve("comp1337")
+  /** Where downloads, the log and the history live. */
+  val root: Path = PathManager.getSystemDir().resolve("comp1337")
 
   /** What the status bar widget shows. */
   val status: StatusBoard = StatusBoard()
@@ -196,6 +200,30 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     }
   }
 
+  /**
+   * Stops llama-server and deletes the downloads on a pooled thread (the
+   * server takes a moment to stop), then runs [done] on the UI thread.
+   */
+  fun deleteDownloads(done: () -> Unit) {
+    val app = ApplicationManager.getApplication()
+    app.executeOnPooledThread {
+      try {
+        val freed = runtime.deleteDownloads()
+        status.show(StatusKind.NEEDS_DOWNLOAD, "Downloaded files deleted")
+        show(
+          Notice(
+            "Deleted ${(freed + MB - 1) / MB} MB of downloaded files.",
+            false,
+            null,
+          )
+        )
+      } catch (e: Comp1337Exception) {
+        show(Notice(e.reason, true, e.fix))
+      }
+      app.invokeLater(done, ModalityState.any())
+    }
+  }
+
   /** Downloads what managed mode needs, with progress and cancel. */
   fun install() {
     val config = try {
@@ -268,5 +296,6 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     private const val STARTUP_TIMEOUT_MS = 180_000L
     private const val STOP_GRACE_MS = 5_000L
     private const val JUDGE_SLACK_MS = 100L
+    private const val MB = 1_000_000L
   }
 }

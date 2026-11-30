@@ -18,7 +18,9 @@ comp1337 downloads and runs the model server itself:
    26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
    refuses either unless its size and SHA-256 match the pin. Files land
    under the IDE system folder, in `comp1337/`, under content-addressed
-   names.
+   names. After each install it deletes server builds and models that no
+   current pin uses (older plugin versions' files, cancelled downloads);
+   models of the other current choices stay, so switching back is free.
 3. It starts `llama-server` on a free loopback port, waits for
    `/health`, and stops it when the IDE exits. A server that fails to
    start is reported once (with the tail of its log) and not retried
@@ -47,6 +49,12 @@ and web pages in your browser, cannot use it or watch your code go by:
 | Qwen2.5-Coder 7B | 8.1 GB | about 10 GB VRAM |
 
 All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
+
+**Disk space:** the settings page shows how much the downloads take and
+where, and **Delete downloaded files** stops the server and removes
+them (your history stays). Uninstalling the plugin does not delete
+them, so click that button first, or delete the `comp1337` folder in
+the IDE system folder by hand.
 Qwen2.5-Coder 3B is left out because of its research-only license.
 
 Builds exist for Linux and Windows (x64 and arm64, Vulkan) and macOS
@@ -235,6 +243,12 @@ the compile target.
 ./gradlew buildPlugin    # plugin zip in build/distributions
 ./gradlew verifyPlugin   # Plugin Verifier against supported IDEs
 ```
+
+CI (GitHub Actions): `build.yml` runs `check`, `buildPlugin` and
+`verifyPlugin` on Linux. `platforms.yml` runs the unit tests and the
+managed smoke test (below) on Windows x64 and on macOS for both Apple
+silicon and Intel, which the build machine cannot cover; failed tests
+show as annotations on the run.
 
 `check` fails unless both gates pass:
 

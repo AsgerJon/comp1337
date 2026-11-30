@@ -251,12 +251,18 @@ class ServerSupervisorTest {
   }
 
   @Test
-  fun stopStopsTheCurrentServerAndToleratesNone() {
+  fun stopStopsAndForgetsTheServerAndToleratesNone() {
     supervisor.stop()
     val p = proc()
     supervisor.access(install, true, 4096)
     supervisor.stop()
+    supervisor.stop()
     assertEquals(1, p.stops)
+    proc()
+    assertEquals(
+      "http://127.0.0.1:5001",
+      supervisor.access(install, true, 4096).endpoint,
+    )
   }
 
   @Test

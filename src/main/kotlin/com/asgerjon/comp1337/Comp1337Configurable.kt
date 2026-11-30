@@ -7,6 +7,7 @@ import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.ui.Messages
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.bindIntText
@@ -70,6 +71,28 @@ class Comp1337Configurable : Configurable {
               "and the model from huggingface.co, checks SHA-256, and " +
               "stores them in the IDE system folder. Apply first if you " +
               "changed the model."
+          )
+        }
+        row {
+          val service = service<LocalModelService>()
+          val size = label(downloaded(service.runtime.downloadedBytes()))
+            .component
+          button("Delete downloaded files") {
+            val sure = Messages.showYesNoDialog(
+              "Stop llama-server and delete the downloaded server and " +
+                "models? Managed mode offers the download again on the " +
+                "next completion. Your history is kept.",
+              "comp1337",
+              Messages.getQuestionIcon(),
+            )
+            if (sure == Messages.YES) {
+              service.deleteDownloads {
+                size.text = downloaded(service.runtime.downloadedBytes())
+              }
+            }
+          }.comment(
+            "Stored in ${service.root}. Uninstalling the plugin does " +
+              "not delete them; use this button first."
           )
         }
       }
@@ -205,6 +228,9 @@ class Comp1337Configurable : Configurable {
     return created
   }
 
+  private fun downloaded(bytes: Long): String =
+    "Downloaded files: ${(bytes + MB - 1) / MB} MB"
+
   override fun isModified(): Boolean =
     panel?.isModified() == true || tokenModified()
 
@@ -257,5 +283,9 @@ class Comp1337Configurable : Configurable {
 
   override fun disposeUIResources() {
     panel = null
+  }
+
+  private companion object {
+    const val MB = 1_000_000L
   }
 }

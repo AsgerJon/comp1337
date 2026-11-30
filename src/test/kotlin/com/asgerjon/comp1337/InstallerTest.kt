@@ -1,5 +1,6 @@
 package com.asgerjon.comp1337
 
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.io.TempDir
 import java.net.http.HttpClient
 import java.nio.file.Files
@@ -156,5 +157,78 @@ class InstallerTest {
     }
     assertEquals("server.tar.gz has no llama-b12370/llama-server", e.reason)
     assertEquals(listOf("/server.tar.gz"), server.requests.map { it.path })
+  }
+
+  private fun junk(path: String, size: Int): Path {
+    val p = dir.resolve(path)
+    Files.createDirectories(p.parent)
+    Files.write(p, ByteArray(size))
+    return p
+  }
+
+  @Test
+  fun pruningKeepsTheCurrentPinsAndDropsTheRest() {
+    val b = build(serverArchive)
+    val i = installer.install(b, modelA) { _, _ -> }
+    installer.install(b, modelB) { _, _ -> }
+    val oldServer = junk("llama/b11111-000000000000/llama-server", 5)
+    val oldModel = junk("models/000000000000-old.gguf", 7)
+    val partial = junk("models/${modelA.sha256.take(12)}-a.gguf.partial", 1)
+    val download = junk("downloads/x.tar.gz", 2)
+    installer.prune(b, listOf(modelA, modelB))
+    assertFalse(Files.exists(oldServer.parent))
+    assertFalse(Files.exists(oldModel))
+    assertFalse(Files.exists(partial))
+    assertFalse(Files.exists(download))
+    assertTrue(Files.exists(download.parent))
+    assertTrue(Files.isExecutable(i.executable))
+    assertNotNull(installer.installed(b, modelA))
+    assertNotNull(installer.installed(b, modelB))
+    installer.prune(b, listOf(modelA))
+    assertNotNull(installer.installed(b, modelA))
+    assertNull(installer.installed(b, modelB))
+  }
+
+  @Test
+  fun pruningAnEmptyFolderIsHarmless() {
+    installer.prune(build(serverArchive), listOf(modelA))
+    assertFalse(Files.exists(dir.resolve("llama")))
+  }
+
+  @Test
+  fun deletingFreesTheDownloadsButKeepsHistoryAndLog() {
+    assertEquals(0, installer.downloadedBytes())
+    assertEquals(0, installer.deleteAll())
+    val b = build(serverArchive)
+    installer.install(b, modelA) { _, _ -> }
+    junk("downloads/x.partial", 4)
+    val history = junk("training-data.jsonl", 9)
+    val log = junk("logs/llama-server.log", 6)
+    assertEquals(3_014, installer.downloadedBytes())
+    assertEquals(3_014, installer.deleteAll())
+    assertEquals(0, installer.downloadedBytes())
+    for (name in listOf("llama", "models", "downloads")) {
+      assertFalse(Files.exists(dir.resolve(name)), name)
+    }
+    assertTrue(Files.exists(history))
+    assertTrue(Files.exists(log))
+    assertNull(installer.installed(b, modelA))
+  }
+
+  @Test
+  fun aFileThatCannotBeDeletedIsReported() {
+    assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+    val locked = junk("models/sub/x.gguf", 1).parent.toFile()
+    assertTrue(locked.setWritable(false))
+    try {
+      val e = assertFailsWith<Comp1337Exception> { installer.deleteAll() }
+      assertTrue(
+        e.reason.startsWith("Cannot delete ${dir.resolve("models")}: "),
+        e.reason,
+      )
+      assertTrue(e.cause is java.io.IOException)
+    } finally {
+      locked.setWritable(true)
+    }
   }
 }

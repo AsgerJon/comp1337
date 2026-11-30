@@ -18,7 +18,9 @@
       both against SHA-256 hashes, and runs the server on loopback for
       you, behind a fresh random API key and with its monitoring
       endpoint, web UI and cross-origin access turned off. Nothing is
-      downloaded without that click.
+      downloaded without that click. The downloads (0.5 to 8.1 GB, in
+      the IDE system folder) can be removed with <b>Delete downloaded
+      files</b> in the settings; uninstalling does not remove them.
     </p>
     <p>
       <b>External mode</b> (advanced; see the

@@ -65,11 +65,14 @@ class ServerSupervisor(
   }
 
   /**
-   * Stops the server without taking the lock, so IDE shutdown never waits
-   * behind a caller that is waiting for the model to load.
+   * Stops and forgets the server without taking the lock, so neither IDE
+   * shutdown nor deleting the downloads waits behind a caller that is
+   * waiting for the model to load. That caller then fails, and the next
+   * call starts a new server.
    */
   fun stop() {
     val run = current ?: return
+    current = null
     run.process.stop()
   }
 
