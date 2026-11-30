@@ -95,6 +95,39 @@ class Comp1337Configurable : Configurable {
             )
         }
       }
+      group("Learn my style") {
+        row {
+          checkBox("Show the model suggestions I kept")
+            .bindSelected(s::learnStyle)
+            .comment(
+              "Each accepted suggestion is checked again after the keep " +
+                "time: still there (or changed a little) counts as kept. " +
+                "Kept ones most like the code at the caret go into the " +
+                "prompt as examples. Stored only on this machine."
+            )
+        }
+        row("Examples per prompt:") {
+          intTextField(CompletionConfig.STYLE_EXAMPLES_RANGE)
+            .bindIntText(s::styleExamples)
+        }
+        row("Keep time (s):") {
+          intTextField(CompletionConfig.STYLE_KEEP_SECONDS_RANGE)
+            .bindIntText(s::styleKeepSeconds)
+        }
+        row {
+          val memory = service<LocalModelService>().memory
+          val kept = try {
+            "${memory.countKept()} suggestions kept so far"
+          } catch (e: Comp1337Exception) {
+            e.reason
+          }
+          val status = label(kept).component
+          button("Forget learned style") {
+            memory.forget()
+            status.text = "0 suggestions kept so far"
+          }
+        }
+      }
       group("Requests") {
         row("Max tokens:") {
           intTextField(CompletionConfig.MAX_TOKENS_RANGE)

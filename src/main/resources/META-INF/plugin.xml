@@ -20,6 +20,12 @@
       (<code>/v1/completions</code>) or <code>llama-server</code>
       (<code>/infill</code>). Endpoints that are not loopback are refused.
     </p>
+    <p>
+      <b>Learns your style</b>: accepted suggestions you keep are
+      remembered locally and shown to the model as examples next time,
+      so completions drift toward how you write code. Stored only on
+      this machine; one click forgets it all.
+    </p>
     <p>Configure it under <b>Settings | Tools | comp1337</b>.</p>
   ]]></description>
   <depends>com.intellij.modules.platform</depends>

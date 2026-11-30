@@ -1,16 +1,12 @@
 package com.asgerjon.comp1337
 
-/** Something that can fill in the middle between a prefix and suffix. */
+/** Something that can fill in the middle of a [Prompt]. */
 interface CompletionModel {
   /**
    * Returns the raw completion, or null on timeout. Raises
    * [Comp1337Exception] on any other failure.
    */
-  suspend fun complete(
-    prefix: String,
-    suffix: String,
-    config: CompletionConfig,
-  ): String?
+  suspend fun complete(prompt: Prompt, config: CompletionConfig): String?
 
   /**
    * Primes the model once per IDE session. Returns true if this call

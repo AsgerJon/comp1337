@@ -8,6 +8,7 @@ package com.asgerjon.comp1337
  */
 class CompletionEngine(
   private val model: CompletionModel,
+  private val style: StyleSource,
   private val health: HealthTracker,
   private val notify: (Notice) -> Unit,
   private val sleep: suspend (Long) -> Unit,
@@ -26,7 +27,14 @@ class CompletionEngine(
       if (!config.enabled) return ""
       if (!direct) sleep(config.debounceMs.toLong())
       val window = read(config) ?: return ""
-      val raw = model.complete(window.prefix, window.suffix, config)
+      val examples = if (config.learnStyle) {
+        style.examples(window.prefix, config.styleExamples)
+      } else {
+        listOf()
+      }
+      val prompt =
+        Prompt(window.prefix, window.suffix, window.fileName, examples)
+      val raw = model.complete(prompt, config)
       if (raw == null) {
         health.timeout(config.timeoutMs)?.let(notify)
         return ""

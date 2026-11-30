@@ -5,9 +5,12 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.PathManager
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.util.TextRange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -15,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.net.http.HttpClient
 import java.time.Duration
+import java.time.Instant
 
 /**
  * IDE glue: wires the engine, the HTTP client and the managed-mode
@@ -25,8 +29,17 @@ import java.time.Duration
  */
 @Service(Service.Level.APP)
 class LocalModelService(private val scope: CoroutineScope) : Disposable {
+  private val root = PathManager.getSystemDir().resolve("comp1337")
+
+  /** What the user kept; examples for prompts, data for fine-tuning. */
+  val memory: StyleMemory = StyleMemory(root.resolve("style-memory.jsonl")) {
+    Instant.now().toString()
+  }
+
+  private val ledger = StyleLedger(memory) { System.currentTimeMillis() }
+
   private val installer = Installer(
-    PathManager.getSystemDir().resolve("comp1337"),
+    root,
     Downloader(
       HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NORMAL)
@@ -64,11 +77,10 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   private val model = object : CompletionModel {
     override suspend fun complete(
-      prefix: String,
-      suffix: String,
+      prompt: Prompt,
       config: CompletionConfig,
     ): String? = runInterruptible(Dispatchers.IO) {
-      backend.complete(prefix, suffix, config)
+      backend.complete(prompt, config)
     }
 
     override suspend fun warmupOnce(config: CompletionConfig): Boolean =
@@ -77,9 +89,47 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   val engine: CompletionEngine = CompletionEngine(
     model,
+    memory,
     HealthTracker(TIMEOUT_NOTICE_THRESHOLD),
     ::show,
   ) { delay(it) }
+
+  /**
+   * Called after a suggestion was inserted into [document] at [range]:
+   * follows that text with a range marker and judges it once the keep
+   * time has passed. Typing right after it is not part of it.
+   */
+  fun accepted(document: Document, range: TextRange, fileName: String) {
+    val config = try {
+      CompletionConfig.from(service<Comp1337Settings>().state)
+    } catch (e: Comp1337Exception) {
+      show(Notice(e.reason, true, e.fix))
+      return
+    }
+    if (!config.learnStyle) return
+    val marker = document.createRangeMarker(range)
+    marker.isGreedyToLeft = false
+    marker.isGreedyToRight = false
+    val keepMs = config.styleKeepSeconds * 1_000L
+    ledger.accepted(
+      document.immutableCharSequence,
+      range.startOffset,
+      range.endOffset,
+      fileName,
+      config.modelName,
+      keepMs,
+    ) {
+      if (marker.isValid) document.getText(marker.textRange) else null
+    }
+    scope.launch {
+      delay(keepMs + JUDGE_SLACK_MS)
+      try {
+        readAction { ledger.judgeDue() }
+      } catch (e: Comp1337Exception) {
+        show(Notice(e.reason, true, e.fix))
+      }
+    }
+  }
 
   /** Re-arms managed startup after the settings changed. */
   fun settingsChanged() {
@@ -111,6 +161,13 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     val notification = NotificationGroupManager.getInstance()
       .getNotificationGroup(NOTIFICATION_GROUP)
       .createNotification("comp1337", notice.message, type)
+    if (notice.fix == Fix.FORGET_STYLE) {
+      notification.addAction(
+        NotificationAction.createSimpleExpiring("Forget learned style") {
+          memory.forget()
+        }
+      )
+    }
     if (notice.fix == Fix.INSTALL_MANAGED) {
       notification.addAction(
         NotificationAction.createSimpleExpiring("Download") { install() }
@@ -137,5 +194,6 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     private const val TIMEOUT_NOTICE_THRESHOLD = 5
     private const val STARTUP_TIMEOUT_MS = 180_000L
     private const val STOP_GRACE_MS = 5_000L
+    private const val JUDGE_SLACK_MS = 100L
   }
 }

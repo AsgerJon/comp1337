@@ -69,6 +69,8 @@ intellijPlatform {
       <ul>
         <li>Managed mode: one-click download of a pinned, checksummed
           llama-server and Qwen2.5-Coder model, run on loopback.</li>
+        <li>Learns your style: kept suggestions become examples in
+          later prompts.</li>
         <li>Fix the prompt being split one character before the caret.</li>
         <li>Debounce typing; stale requests are cancelled, not logged.</li>
         <li>Refuse non-loopback endpoints; validate all settings.</li>
@@ -103,6 +105,7 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/Comp1337Configurable*",
   "com/asgerjon/comp1337/WarmupStartupActivity*",
   "com/asgerjon/comp1337/InstallTask*",
+  "com/asgerjon/comp1337/StyleInsertHandler*",
 )
 
 jacoco {

@@ -54,7 +54,13 @@ class ManagedSmokeTest {
     try {
       val backend = RoutingBackend(ModelClient(30_000), runtime)
       assertTrue(backend.warmupOnce(c))
-      val raw = backend.complete("def add(a, b):\n    return ", "\n", c)
+      val prompt = Prompt(
+        "def add(a, b):\n    return ",
+        "\n",
+        "smoke.py",
+        listOf("def mul(a, b):\n    return a * b\n"),
+      )
+      val raw = backend.complete(prompt, c)
       val text = CompletionCleaner.clean(assertNotNull(raw), "\n")
       assertEquals("a + b", text)
     } finally {

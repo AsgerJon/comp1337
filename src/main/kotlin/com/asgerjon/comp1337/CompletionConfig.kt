@@ -13,6 +13,9 @@ data class CompletionConfig(
   val mode: ServerMode,
   val managedModel: ManagedModel,
   val useGpu: Boolean,
+  val learnStyle: Boolean,
+  val styleExamples: Int,
+  val styleKeepSeconds: Int,
   val backend: Backend,
   val endpoint: String,
   val model: String,
@@ -23,6 +26,10 @@ data class CompletionConfig(
   val timeoutMs: Int,
   val debounceMs: Int,
 ) {
+  /** The model that answers: the managed id, or the external model id. */
+  val modelName: String
+    get() = if (mode == ServerMode.MANAGED) managedModel.id else model
+
   /** This config aimed at the managed llama-server at [endpoint]. */
   fun withManagedEndpoint(endpoint: String): CompletionConfig =
     copy(backend = Backend.LLAMACPP, endpoint = endpoint)
@@ -33,6 +40,8 @@ data class CompletionConfig(
     val SUFFIX_CHARS_RANGE: IntRange = 0..64_000
     val TIMEOUT_MS_RANGE: IntRange = 100..60_000
     val DEBOUNCE_MS_RANGE: IntRange = 0..2_000
+    val STYLE_EXAMPLES_RANGE: IntRange = 0..8
+    val STYLE_KEEP_SECONDS_RANGE: IntRange = 1..600
 
     private const val DIGITS = "0123456789"
 
@@ -56,6 +65,14 @@ data class CompletionConfig(
         mode = mode,
         managedModel = ManagedModel.fromId(s.managedModel),
         useGpu = s.useGpu,
+        learnStyle = s.learnStyle,
+        styleExamples =
+          inRange("Style examples", s.styleExamples, STYLE_EXAMPLES_RANGE),
+        styleKeepSeconds = inRange(
+          "Style keep seconds",
+          s.styleKeepSeconds,
+          STYLE_KEEP_SECONDS_RANGE,
+        ),
         backend = backend,
         endpoint = s.endpoint.trim().trimEnd('/'),
         model = s.model.trim(),

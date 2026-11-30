@@ -9,11 +9,7 @@ import kotlinx.coroutines.yield
  */
 class FakeModel(private val suspending: Boolean) : CompletionModel {
   /** One recorded completion call. */
-  class Call(
-    val prefix: String,
-    val suffix: String,
-    val config: CompletionConfig,
-  )
+  class Call(val prompt: Prompt, val config: CompletionConfig)
 
   var answer: () -> String? = { "" }
   var warmupAnswer: () -> Boolean = { true }
@@ -22,11 +18,10 @@ class FakeModel(private val suspending: Boolean) : CompletionModel {
   val warmups: MutableList<CompletionConfig> = mutableListOf()
 
   override suspend fun complete(
-    prefix: String,
-    suffix: String,
+    prompt: Prompt,
     config: CompletionConfig,
   ): String? {
-    calls += Call(prefix, suffix, config)
+    calls += Call(prompt, config)
     pause()
     return answer()
   }

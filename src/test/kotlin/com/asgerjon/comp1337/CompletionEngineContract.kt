@@ -24,7 +24,10 @@ abstract class CompletionEngineContract {
   private val reads = mutableListOf<CompletionConfig>()
   private var sleepFailure: Throwable? = null
   private var readFailure: Throwable? = null
-  private var window: CaretWindow? = CaretWindow("pre", ")\nnext")
+  private var window: CaretWindow? =
+    CaretWindow("pre", ")\nnext", "mod.py")
+  private val styleAsks = mutableListOf<Pair<String, Int>>()
+  private var styleFailure: Comp1337Exception? = null
 
   private suspend fun pause() {
     if (suspending) yield()
@@ -32,6 +35,11 @@ abstract class CompletionEngineContract {
 
   private val engine = CompletionEngine(
     model,
+    { before, count ->
+      styleAsks += before to count
+      styleFailure?.let { throw it }
+      listOf("ex1", "ex2")
+    },
     HealthTracker(2),
     { notices += it },
     {
@@ -98,11 +106,32 @@ abstract class CompletionEngineContract {
     model.answer = { "foo)  " }
     assertEquals("foo", suggest { maxTokens = 5 })
     val call = model.calls.single()
-    assertEquals("pre", call.prefix)
-    assertEquals(")\nnext", call.suffix)
+    assertEquals("pre", call.prompt.prefix)
+    assertEquals(")\nnext", call.prompt.suffix)
+    assertEquals("mod.py", call.prompt.fileName)
+    assertEquals(listOf("ex1", "ex2"), call.prompt.examples)
+    assertEquals(listOf("pre" to 3), styleAsks)
     assertSame(reads.single(), call.config)
     assertEquals(5, call.config.maxTokens)
     assertTrue(notices.isEmpty())
+  }
+
+  @Test
+  fun styleExamplesFollowTheSettings() {
+    model.answer = { "x" }
+    suggest { styleExamples = 5 }
+    assertEquals(listOf("pre" to 5), styleAsks)
+    suggest { learnStyle = false }
+    assertEquals(1, styleAsks.size)
+    assertEquals(listOf<String>(), model.calls.last().prompt.examples)
+  }
+
+  @Test
+  fun styleMemoryFailuresAreAnnounced() {
+    styleFailure = Comp1337Exception("bad memory", null, Fix.FORGET_STYLE)
+    assertEquals("", suggest())
+    assertTrue(model.calls.isEmpty())
+    assertSame(Fix.FORGET_STYLE, notices.single().fix)
   }
 
   @Test

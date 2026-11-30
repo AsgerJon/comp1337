@@ -11,15 +11,15 @@ class RoutingBackendTest {
   private val warmups = mutableListOf<CompletionConfig>()
   private val resolved = mutableListOf<CompletionConfig>()
   private var warmed = true
+  private val ps = Prompt("P", "S", "a.py", listOf())
 
   private val client = object : ModelBackend {
     override fun complete(
-      prefix: String,
-      suffix: String,
+      prompt: Prompt,
       config: CompletionConfig,
     ): String? {
       completes += config
-      return "$prefix|$suffix"
+      return "${prompt.prefix}|${prompt.suffix}"
     }
 
     override fun warmupOnce(config: CompletionConfig): Boolean {
@@ -36,7 +36,7 @@ class RoutingBackendTest {
   @Test
   fun externalModeGoesStraightToTheConfiguredServer() {
     val c = config { mode = "external" }
-    assertEquals("P|S", routing.complete("P", "S", c))
+    assertEquals("P|S", routing.complete(ps, c))
     assertTrue(routing.warmupOnce(c))
     assertSame(c, completes.single())
     assertSame(c, warmups.single())
@@ -47,7 +47,7 @@ class RoutingBackendTest {
   fun managedModeGoesToTheManagedServer() {
     val c = config {}
     warmed = false
-    assertEquals("P|S", routing.complete("P", "S", c))
+    assertEquals("P|S", routing.complete(ps, c))
     assertFalse(routing.warmupOnce(c))
     for (sent in completes + warmups) {
       assertEquals("http://127.0.0.1:7000", sent.endpoint)

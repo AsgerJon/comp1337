@@ -18,6 +18,8 @@ class LocalCompletionProvider : InlineCompletionProvider {
   override val id: InlineCompletionProviderID =
     InlineCompletionProviderID("comp1337")
 
+  override val insertHandler = StyleInsertHandler()
+
   override fun isEnabled(event: InlineCompletionEvent): Boolean =
     service<Comp1337Settings>().state.enabled &&
       TriggerPolicy.accepts(event)
@@ -35,6 +37,7 @@ class LocalCompletionProvider : InlineCompletionProvider {
           request.document.charsSequence,
           request.endOffset,
           config,
+          request.file.name,
         )
       }
     }

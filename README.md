@@ -62,6 +62,29 @@ are accepted; other host names are refused without a DNS lookup.
 
 Use a base (non-instruct) model for true FIM.
 
+## Learning your style
+
+comp1337 learns from what you keep, the way Cute IDE does, without any
+training:
+
+1. Every suggestion you accept with Tab is followed through your edits.
+   After the keep time (30 s by default) it is judged: still there, as
+   offered or changed a little (at least 0.5 alike), counts as **kept**;
+   undone, deleted or rewritten counts as **erased**.
+2. Each judgment is appended as one JSON line to `style-memory.jsonl` in
+   the IDE system folder, under `comp1337/`, with the code around it,
+   what was offered and what was kept. Nothing leaves the machine.
+3. Every prompt then shows the model up to 3 kept suggestions most like
+   the code before the caret (by shared identifiers, newest first among
+   equals, 2500 characters in all) as files of a repository, the format
+   Qwen2.5-Coder was trained on. Managed mode passes them as
+   llama-server's `input_extra`; in external mode they are written into
+   the prompt for the `qwen` template. Other templates get none.
+
+The file is also ready-made fine-tuning data, erased entries included.
+Settings | Tools | comp1337 shows how many suggestions were kept and has
+a **Forget learned style** button.
+
 ## How completions work
 
 - Implements the IntelliJ Platform inline completion extension point
@@ -85,6 +108,9 @@ Use a base (non-instruct) model for true FIM.
 | Mode | `managed` | `managed`, `external` | who runs the server |
 | Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
 | Use the GPU | true | | managed only; `-ngl 999` or `0` |
+| Learn my style | true | | show kept suggestions to the model |
+| Examples per prompt | 3 | 0 to 8 | kept suggestions shown |
+| Keep time (s) | 30 | 1 to 600 | wait before judging an accept |
 | Backend | `openai` | `openai`, `llamacpp` | external only |
 | Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
 | Model | `qwen2.5-coder-1.5b` | required for `openai` | external only |
@@ -117,10 +143,10 @@ the compile target.
 `check` fails unless both gates pass:
 
 - **JaCoCo**: 100% line and branch coverage of every class except the
-  five IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
-  `Comp1337Configurable`, `WarmupStartupActivity`, `InstallTask`). Those
-  only connect platform types to the measured classes and need a
-  running IDE.
+  six IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
+  `Comp1337Configurable`, `WarmupStartupActivity`, `InstallTask`,
+  `StyleInsertHandler`). Those only connect platform types to the
+  measured classes and need a running IDE.
 - **PIT** (`STRONGER` mutators): 100% mutation score over the same
   classes. To keep that honest for Kotlin:
   - Main sources compile without Kotlin's null-check intrinsics, since a

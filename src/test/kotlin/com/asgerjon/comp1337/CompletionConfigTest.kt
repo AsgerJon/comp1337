@@ -16,6 +16,9 @@ class CompletionConfigTest {
     assertSame(ServerMode.MANAGED, c.mode)
     assertSame(ManagedModel.QWEN_1_5B, c.managedModel)
     assertTrue(c.useGpu)
+    assertTrue(c.learnStyle)
+    assertEquals(3, c.styleExamples)
+    assertEquals(30, c.styleKeepSeconds)
     assertSame(Backend.OPENAI, c.backend)
     assertEquals("http://127.0.0.1:1234/v1", c.endpoint)
     assertEquals("qwen2.5-coder-1.5b", c.model)
@@ -34,6 +37,7 @@ class CompletionConfigTest {
       mode = "external"
       managedModel = "qwen2.5-coder-7b"
       useGpu = false
+      learnStyle = false
       backend = "llamacpp"
       fimTemplate = "codestral"
     }
@@ -41,8 +45,23 @@ class CompletionConfigTest {
     assertSame(ServerMode.EXTERNAL, c.mode)
     assertSame(ManagedModel.QWEN_7B, c.managedModel)
     assertFalse(c.useGpu)
+    assertFalse(c.learnStyle)
     assertSame(Backend.LLAMACPP, c.backend)
     assertSame(FimTemplate.CODESTRAL, c.fimTemplate)
+  }
+
+  @Test
+  fun modelNameIsWhicheverModelAnswers() {
+    assertEquals("qwen2.5-coder-1.5b", config {}.modelName)
+    val external = config {
+      mode = "external"
+      model = "my-own"
+    }
+    assertEquals("my-own", external.modelName)
+    assertEquals(
+      "qwen2.5-coder-7b",
+      config { managedModel = "qwen2.5-coder-7b" }.modelName,
+    )
   }
 
   @Test
@@ -83,6 +102,8 @@ class CompletionConfigTest {
     assertEquals(0..64_000, CompletionConfig.SUFFIX_CHARS_RANGE)
     assertEquals(100..60_000, CompletionConfig.TIMEOUT_MS_RANGE)
     assertEquals(0..2_000, CompletionConfig.DEBOUNCE_MS_RANGE)
+    assertEquals(0..8, CompletionConfig.STYLE_EXAMPLES_RANGE)
+    assertEquals(1..600, CompletionConfig.STYLE_KEEP_SECONDS_RANGE)
   }
 
   private class IntField(
@@ -116,6 +137,18 @@ class CompletionConfigTest {
       CompletionConfig.TIMEOUT_MS_RANGE,
       { s, v -> s.timeoutMs = v },
       { it.timeoutMs },
+    ),
+    IntField(
+      "Style examples",
+      CompletionConfig.STYLE_EXAMPLES_RANGE,
+      { s, v -> s.styleExamples = v },
+      { it.styleExamples },
+    ),
+    IntField(
+      "Style keep seconds",
+      CompletionConfig.STYLE_KEEP_SECONDS_RANGE,
+      { s, v -> s.styleKeepSeconds = v },
+      { it.styleKeepSeconds },
     ),
     IntField(
       "Debounce (ms)",

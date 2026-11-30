@@ -16,6 +16,7 @@ import kotlin.test.assertTrue
 class ModelClientTest {
   private val server = FakeModelServer()
   private val client = ModelClient(2_000)
+  private val ps = Prompt("P", "S", "a.py", listOf())
 
   @AfterTest
   fun stop() {
@@ -36,7 +37,7 @@ class ModelClientTest {
   @Test
   fun openaiRoundTrip() {
     server.reply = """{"choices":[{"text":"a + b"}]}"""
-    assertEquals("a + b", client.complete("P", "S", openai {}))
+    assertEquals("a + b", client.complete(ps, openai {}))
     val seen = server.requests.single()
     assertEquals("POST", seen.method)
     assertEquals("/v1/completions", seen.path)
@@ -50,7 +51,7 @@ class ModelClientTest {
   @Test
   fun llamacppRoundTrip() {
     server.reply = """{"content":"x"}"""
-    val text = client.complete("P", "S", openai { backend = "llamacpp" })
+    val text = client.complete(ps, openai { backend = "llamacpp" })
     assertEquals("x", text)
     val seen = server.requests.single()
     assertEquals("/v1/infill", seen.path)
@@ -63,7 +64,7 @@ class ModelClientTest {
     server.reply = """{"choices":[{"text":"ok"}]}"""
     for (status in listOf(200, 201, 299)) {
       server.status = status
-      assertEquals("ok", client.complete("P", "S", openai {}))
+      assertEquals("ok", client.complete(ps, openai {}))
     }
   }
 
@@ -73,7 +74,7 @@ class ModelClientTest {
     for (status in listOf(300, 404, 500)) {
       server.status = status
       val e = assertFailsWith<Comp1337Exception> {
-        client.complete("P", "S", openai {})
+        client.complete(ps, openai {})
       }
       assertEquals(
         "HTTP $status from ${server.endpoint}/completions: " +
@@ -87,7 +88,7 @@ class ModelClientTest {
   fun malformedBodyIsAFailure() {
     server.reply = """{"choices":[]}"""
     val e = assertFailsWith<Comp1337Exception> {
-      client.complete("P", "S", openai {})
+      client.complete(ps, openai {})
     }
     assertEquals(
       """Unexpected openai response shape: {"choices":[]}""",
@@ -100,7 +101,7 @@ class ModelClientTest {
     val dead = openai {}
     server.close()
     val e = assertFailsWith<Comp1337Exception> {
-      client.complete("P", "S", dead)
+      client.complete(ps, dead)
     }
     assertTrue(
       e.reason.startsWith(
@@ -115,7 +116,7 @@ class ModelClientTest {
   fun slowServerTimesOutToNull() {
     server.delayMs = 1_500
     val started = System.nanoTime()
-    assertNull(client.complete("P", "S", openai { timeoutMs = 100 }))
+    assertNull(client.complete(ps, openai { timeoutMs = 100 }))
     val elapsed = millisSince(started)
     assertTrue(elapsed < 1_000, "took $elapsed ms")
   }
@@ -126,7 +127,7 @@ class ModelClientTest {
     val outcome = AtomicReference<Throwable?>()
     val worker = thread {
       try {
-        client.complete("P", "S", openai { timeoutMs = 10_000 })
+        client.complete(ps, openai { timeoutMs = 10_000 })
       } catch (t: Throwable) {
         outcome.set(t)
       }

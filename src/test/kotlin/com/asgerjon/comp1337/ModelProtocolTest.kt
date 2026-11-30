@@ -7,6 +7,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class ModelProtocolTest {
+  private val plain = Prompt("P", "S", "a.py", listOf())
+  private val taught = Prompt("P", "S", "mod.kt", listOf("E1", "E2"))
+
   private fun stops(body: JsonObject): List<String> =
     body.getAsJsonArray("stop").map { it.asString }
 
@@ -23,7 +26,7 @@ class ModelProtocolTest {
       maxTokens = 7
       fimTemplate = "starcoder2"
     }
-    val body = ModelProtocol.body("P", "S", c)
+    val body = ModelProtocol.body(plain, c)
     assertEquals(
       setOf(
         "model",
@@ -55,7 +58,7 @@ class ModelProtocolTest {
       backend = "llamacpp"
       maxTokens = 9
     }
-    val body = ModelProtocol.body("P", "S", c)
+    val body = ModelProtocol.body(plain, c)
     assertEquals(
       setOf(
         "input_prefix",
@@ -73,6 +76,53 @@ class ModelProtocolTest {
     assertEquals(0.0, body.get("temperature").asDouble)
     assertEquals(true, body.get("cache_prompt").asBoolean)
     assertEquals(listOf("\n\n\n"), stops(body))
+  }
+
+  @Test
+  fun qwenPromptsShowExamplesAsRepositoryFiles() {
+    assertEquals(
+      "<|repo_name|>kept_suggestions\n" +
+        "<|file_sep|>kept_1.kt\nE1\n" +
+        "<|file_sep|>kept_2.kt\nE2\n" +
+        "<|file_sep|>mod.kt\n" +
+        "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
+      ModelProtocol.openaiPrompt(taught, FimTemplate.QWEN),
+    )
+    val noEnding = Prompt("P", "S", "Makefile", listOf("E"))
+    assertEquals(
+      "<|repo_name|>kept_suggestions\n<|file_sep|>kept_1\nE\n" +
+        "<|file_sep|>Makefile\n" +
+        "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
+      ModelProtocol.openaiPrompt(noEnding, FimTemplate.QWEN),
+    )
+    val body = ModelProtocol.body(taught, config { mode = "external" })
+    assertEquals(
+      ModelProtocol.openaiPrompt(taught, FimTemplate.QWEN),
+      body.get("prompt").asString,
+    )
+  }
+
+  @Test
+  fun promptsWithoutExamplesOrQwenAreBare() {
+    assertEquals(
+      "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
+      ModelProtocol.openaiPrompt(plain, FimTemplate.QWEN),
+    )
+    for (t in FimTemplate.entries.filter { it != FimTemplate.QWEN }) {
+      assertEquals(t.prompt("P", "S"), ModelProtocol.openaiPrompt(taught, t))
+    }
+  }
+
+  @Test
+  fun llamacppSendsExamplesAsExtraFiles() {
+    val body = ModelProtocol.body(taught, config { backend = "llamacpp" })
+    val extra = body.getAsJsonArray("input_extra").map { it.asJsonObject }
+    assertEquals(listOf("kept_1.kt", "kept_2.kt"), extra.map {
+      it.get("filename").asString
+    })
+    assertEquals(listOf("E1", "E2"), extra.map { it.get("text").asString })
+    assertEquals(setOf("filename", "text"), extra[0].keySet())
+    assertEquals("P", body.get("input_prefix").asString)
   }
 
   @Test

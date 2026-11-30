@@ -9,6 +9,9 @@ import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
+private val WARMUP =
+  Prompt("def warmup(", "):\n  pass\n", "warmup.py", listOf())
+
 /**
  * Blocking HTTP client for the local model server. Interrupting the
  * calling thread aborts the exchange and closes the connection, so
@@ -29,11 +32,8 @@ class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
    * within the configured timeout. Raises [Comp1337Exception] on
    * transport errors, non-2xx responses and malformed bodies.
    */
-  override fun complete(
-    prefix: String,
-    suffix: String,
-    config: CompletionConfig,
-  ): String? = request(prefix, suffix, config, config.timeoutMs)
+  override fun complete(prompt: Prompt, config: CompletionConfig): String? =
+    request(prompt, config, config.timeoutMs)
 
   /**
    * Sends one throwaway request per client so the server loads the model
@@ -43,7 +43,7 @@ class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
    */
   override fun warmupOnce(config: CompletionConfig): Boolean {
     if (!warmedUp.compareAndSet(false, true)) return false
-    request("def warmup(", "):\n  pass\n", config, warmupTimeoutMs)
+    request(WARMUP, config, warmupTimeoutMs)
       ?: throw Comp1337Exception(
         "Warmup got no answer within $warmupTimeoutMs ms from " +
           config.endpoint
@@ -52,13 +52,12 @@ class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
   }
 
   private fun request(
-    prefix: String,
-    suffix: String,
+    prompt: Prompt,
     config: CompletionConfig,
     timeoutMs: Int,
   ): String? {
     val url = config.endpoint + ModelProtocol.path(config.backend)
-    val body = ModelProtocol.body(prefix, suffix, config).toString()
+    val body = ModelProtocol.body(prompt, config).toString()
     val request = HttpRequest.newBuilder(URI.create(url))
       .timeout(Duration.ofMillis(timeoutMs.toLong()))
       .header("Content-Type", "application/json")
