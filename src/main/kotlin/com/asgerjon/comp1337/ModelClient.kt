@@ -17,7 +17,8 @@ private val WARMUP = Prompt("def warmup(", "):\n  pass\n")
  * servers that watch for disconnects (llama-server) stop generating.
  * Coroutine callers wrap it in `runInterruptible`.
  */
-class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
+class ModelClient(private val warmupTimeoutMs: Int) :
+  ModelBackend, AutoCloseable {
   // HTTP/1.1: plain-http HTTP/2 would add an h2c upgrade to every call.
   private val http = HttpClient.newBuilder()
     .version(HttpClient.Version.HTTP_1_1)
@@ -25,6 +26,11 @@ class ModelClient(private val warmupTimeoutMs: Int) : ModelBackend {
     .build()
 
   private val warmedUp = AtomicBoolean(false)
+
+  /** Aborts requests in flight and stops the HTTP client's threads. */
+  override fun close() {
+    http.shutdownNow()
+  }
 
   /**
    * Returns the raw completion, or null if the server did not answer

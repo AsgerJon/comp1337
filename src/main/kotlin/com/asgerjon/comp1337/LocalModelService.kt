@@ -48,24 +48,24 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   private val ledger =
     FeedbackLedger(feedback) { System.currentTimeMillis() }
 
-  private val installer = Installer(
-    root,
-    Downloader(
-      HttpClient.newBuilder()
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .connectTimeout(Duration.ofSeconds(10))
-        .build()
-    ),
-  )
+  // Each HttpClient runs its own threads until shut down in dispose.
+  private val downloads = HttpClient.newBuilder()
+    .followRedirects(HttpClient.Redirect.NORMAL)
+    .connectTimeout(Duration.ofSeconds(10))
+    .build()
+
+  private val probes = HttpClient.newBuilder()
+    .version(HttpClient.Version.HTTP_1_1)
+    .connectTimeout(Duration.ofSeconds(1))
+    .build()
+
+  private val client = ModelClient(WARMUP_TIMEOUT_MS)
+
+  private val installer = Installer(root, Downloader(downloads))
 
   private val supervisor = ServerSupervisor(
     OsProcessLauncher(STOP_GRACE_MS),
-    HttpHealthProbe(
-      HttpClient.newBuilder()
-        .version(HttpClient.Version.HTTP_1_1)
-        .connectTimeout(Duration.ofSeconds(1))
-        .build()
-    ),
+    HttpHealthProbe(probes),
     LoopbackPorts,
     { System.currentTimeMillis() },
     { Thread.sleep(it) },
@@ -83,8 +83,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     supervisor,
   )
 
-  private val backend =
-    RoutingBackend(ModelClient(WARMUP_TIMEOUT_MS), runtime)
+  private val backend = RoutingBackend(client, runtime)
 
   private val model = object : CompletionModel {
     override suspend fun complete(
@@ -142,6 +141,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       current,
     )
     val watch = Disposer.newDisposable("comp1337 accepted suggestion")
+    Disposer.register(this, watch)
     document.addDocumentListener(
       object : DocumentListener {
         override fun documentChanged(event: DocumentEvent) {
@@ -221,8 +221,15 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     notification.notify(null)
   }
 
+  /**
+   * Stops llama-server and the HTTP clients' threads, so nothing of the
+   * plugin outlives the IDE session or an uninstall.
+   */
   override fun dispose() {
     supervisor.stop()
+    client.close()
+    downloads.shutdownNow()
+    probes.shutdownNow()
   }
 
   companion object {

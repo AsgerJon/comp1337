@@ -1,4 +1,7 @@
-<idea-plugin>
+<!-- require-restart: install, update, uninstall, enable and disable
+     always restart the IDE, so no old copy can leave threads,
+     listeners or a llama-server process behind. -->
+<idea-plugin require-restart="true">
   <id>com.asgerjon.comp1337</id>
   <name>comp1337</name>
   <vendor>AsgerJon</vendor>

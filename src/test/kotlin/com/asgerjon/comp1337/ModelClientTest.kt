@@ -113,6 +113,18 @@ class ModelClientTest {
   }
 
   @Test
+  fun aClosedClientRefusesFurtherRequests() {
+    server.reply = """{"choices":[{"text":"ok"}]}"""
+    assertEquals("ok", client.complete(ps, openai {})?.text)
+    client.close()
+    val e = assertFailsWith<Comp1337Exception> {
+      client.complete(ps, openai {})
+    }
+    assertTrue(e.reason.startsWith("Cannot reach "), e.reason)
+    assertEquals(1, server.requests.size)
+  }
+
+  @Test
   fun slowServerTimesOutToNull() {
     server.delayMs = 1_500
     val started = System.nanoTime()
