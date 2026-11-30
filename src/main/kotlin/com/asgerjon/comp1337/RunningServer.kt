@@ -11,4 +11,7 @@ class RunningServer(
   val deadlineMs: Long,
 ) {
   var ready: Boolean = false
+
+  /** When it became ready, by the supervisor's ticker; 0 until then. */
+  var readyAtMs: Long = 0
 }

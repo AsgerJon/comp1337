@@ -17,6 +17,7 @@ class ModelClientTest {
   private val server = FakeModelServer()
   private val client = ModelClient(2_000)
   private val ps = Prompt("P", "S")
+  private val warm = Prompt("def warmup(", "):\n  pass\n")
 
   @AfterTest
   fun stop() {
@@ -159,8 +160,8 @@ class ModelClientTest {
     server.reply = """{"choices":[{"text":"x"}]}"""
     server.delayMs = 300
     val c = openai { timeoutMs = 100 }
-    assertTrue(client.warmupOnce(c))
-    assertFalse(client.warmupOnce(c))
+    assertTrue(client.warmupOnce(warm, c))
+    assertFalse(client.warmupOnce(warm, c))
     val seen = server.requests.single()
     assertEquals(
       "<|fim_prefix|>def warmup(<|fim_suffix|>):\n  pass\n<|fim_middle|>",
@@ -173,12 +174,14 @@ class ModelClientTest {
     val impatient = ModelClient(100)
     server.delayMs = 1_000
     val c = openai {}
-    val e = assertFailsWith<Comp1337Exception> { impatient.warmupOnce(c) }
+    val e = assertFailsWith<Comp1337Exception> {
+      impatient.warmupOnce(warm, c)
+    }
     assertEquals(
       "Warmup got no answer within 100 ms from ${server.endpoint}",
       e.reason,
     )
-    assertFalse(impatient.warmupOnce(c))
+    assertFalse(impatient.warmupOnce(warm, c))
     assertEquals(1, server.requests.size)
   }
 
@@ -186,7 +189,7 @@ class ModelClientTest {
   fun warmupFailurePropagates() {
     server.status = 503
     val e = assertFailsWith<Comp1337Exception> {
-      client.warmupOnce(openai {})
+      client.warmupOnce(warm, openai {})
     }
     assertTrue(e.reason.startsWith("HTTP 503 from "), e.reason)
   }

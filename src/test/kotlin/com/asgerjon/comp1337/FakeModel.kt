@@ -17,6 +17,7 @@ class FakeModel(private val suspending: Boolean) : CompletionModel {
 
   val calls: MutableList<Call> = mutableListOf()
   val warmups: MutableList<CompletionConfig> = mutableListOf()
+  val warmPrompts: MutableList<Prompt> = mutableListOf()
 
   override suspend fun complete(
     prompt: Prompt,
@@ -27,8 +28,12 @@ class FakeModel(private val suspending: Boolean) : CompletionModel {
     return answer()?.let { Completion(it, truncated) }
   }
 
-  override suspend fun warmupOnce(config: CompletionConfig): Boolean {
+  override suspend fun warmupOnce(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Boolean {
     warmups += config
+    warmPrompts += prompt
     pause()
     return warmupAnswer()
   }

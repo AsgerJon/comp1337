@@ -12,5 +12,5 @@ interface ModelBackend {
    * Sends a one-off warmup request. Returns false if one was already
    * attempted.
    */
-  fun warmupOnce(config: CompletionConfig): Boolean
+  fun warmupOnce(prompt: Prompt, config: CompletionConfig): Boolean
 }

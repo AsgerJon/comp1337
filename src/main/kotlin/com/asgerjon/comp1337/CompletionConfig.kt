@@ -29,9 +29,18 @@ data class CompletionConfig(
   val modelName: String
     get() = if (mode == ServerMode.MANAGED) managedModel.id else model
 
-  /** This config aimed at the managed llama-server at [endpoint]. */
-  fun withManagedEndpoint(endpoint: String): CompletionConfig =
-    copy(backend = Backend.LLAMACPP, endpoint = endpoint)
+  /**
+   * This config aimed at the managed llama-server at [endpoint], with
+   * [timeoutMs] in place of the configured timeout.
+   */
+  fun withManagedEndpoint(
+    endpoint: String,
+    timeoutMs: Int,
+  ): CompletionConfig = copy(
+    backend = Backend.LLAMACPP,
+    endpoint = endpoint,
+    timeoutMs = timeoutMs,
+  )
 
   companion object {
     val MAX_TOKENS_RANGE: IntRange = 1..1024

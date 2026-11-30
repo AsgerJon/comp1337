@@ -1,6 +1,7 @@
 package com.asgerjon.comp1337
 
-/** Supplies the managed server's endpoint, starting it if needed. */
+/** Aims a managed-mode config at the running llama-server. */
 fun interface EndpointResolver {
-  fun endpoint(config: CompletionConfig): String
+  /** [config] with the server's endpoint, starting it if needed. */
+  fun resolve(config: CompletionConfig): CompletionConfig
 }

@@ -30,6 +30,7 @@ class ManagedRuntimeTest {
     )
   )
   private val weights = ByteArray(10) { 3 }
+  private var now = 0L
 
   @AfterTest
   fun stop() {
@@ -68,7 +69,7 @@ class ManagedRuntimeTest {
       },
       { true },
       { 6000 },
-      { 0 },
+      { now },
       {},
       installer.logFile,
       1_000,
@@ -87,13 +88,13 @@ class ManagedRuntimeTest {
       },
       installer,
       supervisor,
-    )
+    ) { now }
   }
 
   @Test
   fun aMissingInstallOffersTheDownload() {
     val r = runtime()
-    val e = assertFailsWith<Comp1337Exception> { r.endpoint(config {}) }
+    val e = assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
     assertSame(Fix.INSTALL_MANAGED, e.fix)
     assertEquals(
       "Managed mode needs llama-server and Qwen2.5-Coder 1.5B, 1.6 GB " +
@@ -126,11 +127,22 @@ class ManagedRuntimeTest {
     val i = r.install(config {}) { _, _ -> }
     assertEquals(0, r.pendingMegabytes(config {}))
     processes += FakeProcess(true, 0)
-    assertEquals(
-      "http://127.0.0.1:6000",
-      r.endpoint(config { useGpu = false }),
-    )
+    now = 1_000
+    val c = config {
+      useGpu = false
+      timeoutMs = 400
+    }
+    val first = r.resolve(c)
+    assertEquals("http://127.0.0.1:6000", first.endpoint)
+    assertSame(Backend.LLAMACPP, first.backend)
+    assertEquals(1_200, first.timeoutMs)
     assertEquals(ServerCommand.argv(i, 6000, false), launches.single())
+    now = 1_000 + ManagedRuntime.GRACE_MS - 1
+    assertEquals(1_200, r.resolve(c).timeoutMs)
+    now = 1_000 + ManagedRuntime.GRACE_MS
+    assertEquals(400, r.resolve(c).timeoutMs)
+    assertEquals(60_000, ManagedRuntime.GRACE_MS)
+    assertEquals(3, ManagedRuntime.LENIENCY)
   }
 
   @Test
@@ -138,19 +150,19 @@ class ManagedRuntimeTest {
     val r = runtime()
     r.install(config {}) { _, _ -> }
     processes += FakeProcess(false, 1)
-    assertFailsWith<Comp1337Exception> { r.endpoint(config {}) }
-    assertFailsWith<Comp1337Exception> { r.endpoint(config {}) }
+    assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
+    assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
     assertEquals(1, launches.size)
     r.install(config {}) { _, _ -> }
     processes += FakeProcess(true, 0)
-    r.endpoint(config {})
+    r.resolve(config {})
     assertEquals(2, launches.size)
   }
 
   @Test
   fun unsupportedSystemsAreRefused() {
     val e = assertFailsWith<Comp1337Exception> {
-      runtime(os = "Solaris").endpoint(config {})
+      runtime(os = "Solaris").resolve(config {})
     }
     assertTrue(e.reason.startsWith("Managed mode has no llama-server"))
   }

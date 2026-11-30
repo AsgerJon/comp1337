@@ -9,8 +9,6 @@ import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val WARMUP = Prompt("def warmup(", "):\n  pass\n")
-
 /**
  * Blocking HTTP client for the local model server. Interrupting the
  * calling thread aborts the exchange and closes the connection, so
@@ -49,9 +47,12 @@ class ModelClient(private val warmupTimeoutMs: Int) :
    * a JIT model load can take several seconds. Returns false without a
    * request if a warmup was already attempted.
    */
-  override fun warmupOnce(config: CompletionConfig): Boolean {
+  override fun warmupOnce(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Boolean {
     if (!warmedUp.compareAndSet(false, true)) return false
-    request(WARMUP, config, warmupTimeoutMs)
+    request(prompt, config, warmupTimeoutMs)
       ?: throw Comp1337Exception(
         "Warmup got no answer within $warmupTimeoutMs ms from " +
           config.endpoint

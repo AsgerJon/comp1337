@@ -22,22 +22,28 @@ class RoutingBackendTest {
       return Completion("${prompt.prefix}|${prompt.suffix}", false)
     }
 
-    override fun warmupOnce(config: CompletionConfig): Boolean {
+    override fun warmupOnce(
+      prompt: Prompt,
+      config: CompletionConfig,
+    ): Boolean {
       warmups += config
+      warmPrompts += prompt
       return warmed
     }
   }
 
+  private val warmPrompts = mutableListOf<Prompt>()
+
   private val routing = RoutingBackend(client) {
     resolved += it
-    "http://127.0.0.1:7000"
+    it.withManagedEndpoint("http://127.0.0.1:7000", 999)
   }
 
   @Test
   fun externalModeGoesStraightToTheConfiguredServer() {
     val c = config { mode = "external" }
     assertEquals("P|S", routing.complete(ps, c)?.text)
-    assertTrue(routing.warmupOnce(c))
+    assertTrue(routing.warmupOnce(ps, c))
     assertSame(c, completes.single())
     assertSame(c, warmups.single())
     assertTrue(resolved.isEmpty())
@@ -48,11 +54,13 @@ class RoutingBackendTest {
     val c = config {}
     warmed = false
     assertEquals("P|S", routing.complete(ps, c)?.text)
-    assertFalse(routing.warmupOnce(c))
+    assertFalse(routing.warmupOnce(ps, c))
     for (sent in completes + warmups) {
       assertEquals("http://127.0.0.1:7000", sent.endpoint)
+      assertEquals(999, sent.timeoutMs)
       assertSame(Backend.LLAMACPP, sent.backend)
     }
     assertEquals(listOf(c, c), resolved)
+    assertEquals(listOf(ps), warmPrompts)
   }
 }

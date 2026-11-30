@@ -108,14 +108,18 @@ yet.
 - The status bar shows what comp1337 is doing: `comp1337 ●` ready,
   `…` thinking or starting llama-server, `↓` needs download or
   downloading, `⚠` error or timeouts, `○` off. The tooltip has the
-  detail (the exact error, the server's port, or "nothing to suggest
-  here" when the model answered with nothing usable); a click opens the
-  settings.
+  detail (the exact error, the server's port, how long the last
+  suggestion took, or "nothing to suggest here" when the model answered
+  with nothing usable); a click opens the settings.
 - Failures are reported, not swallowed: a bad setting, an unreachable
   server, an HTTP error or a run of timeouts shows one notification per
   distinct problem, and another when the server recovers.
 - A startup activity warms the model (and in managed mode starts the
-  server) once per IDE session.
+  server) once per IDE session, with the code around the caret of the
+  editor you have open, so the GPU kernels and the prompt cache are
+  ready where you start typing.
+- For the first minute after llama-server starts, managed requests get
+  three times the timeout while it warms up.
 
 ## Settings
 

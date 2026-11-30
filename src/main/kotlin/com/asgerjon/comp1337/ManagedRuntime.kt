@@ -2,11 +2,13 @@ package com.asgerjon.comp1337
 
 /**
  * Managed mode end to end: picks the server build for this machine,
- * checks the installation, and hands out the supervisor's endpoint. A
- * missing installation raises with [Fix.INSTALL_MANAGED], which the IDE
- * turns into a download button; nothing is downloaded without it.
- * [builds] and [models] map to pinned artifacts; the IDE passes
- * [ServerBuild.of] and [ManagedModel.artifact].
+ * checks the installation, and aims requests at the supervisor's
+ * server. A missing installation raises with [Fix.INSTALL_MANAGED],
+ * which the IDE turns into a download button; nothing is downloaded
+ * without it. For [GRACE_MS] after the server became ready, requests
+ * get [LENIENCY] times the timeout, while its GPU kernels and prompt
+ * cache warm up. [builds] and [models] map to pinned artifacts; the IDE
+ * passes [ServerBuild.of] and [ManagedModel.artifact].
  */
 class ManagedRuntime(
   private val osName: String,
@@ -15,8 +17,9 @@ class ManagedRuntime(
   private val models: (ManagedModel) -> Artifact,
   private val installer: Installer,
   private val supervisor: ServerSupervisor,
+  private val ticker: Ticker,
 ) : EndpointResolver {
-  override fun endpoint(config: CompletionConfig): String {
+  override fun resolve(config: CompletionConfig): CompletionConfig {
     val build = build()
     val model = models(config.managedModel)
     val install = installer.installed(build, model)
@@ -30,7 +33,14 @@ class ManagedRuntime(
         Fix.INSTALL_MANAGED,
       )
     }
-    return supervisor.endpoint(install, config.useGpu)
+    val endpoint = supervisor.endpoint(install, config.useGpu)
+    val age = ticker.nowMs() - supervisor.readySinceMs()
+    val timeout = if (age < GRACE_MS) {
+      config.timeoutMs * LENIENCY
+    } else {
+      config.timeoutMs
+    }
+    return config.withManagedEndpoint(endpoint, timeout)
   }
 
   /** Megabytes still to download for [config]'s model, rounded up. */
@@ -55,7 +65,13 @@ class ManagedRuntime(
 
   private fun megabytes(bytes: Long): Long = (bytes + MB - 1) / MB
 
-  private companion object {
-    const val MB = 1_000_000L
+  companion object {
+    /** How long after a start requests are given more time. */
+    const val GRACE_MS: Long = 60_000
+
+    /** How many times the timeout they are given meanwhile. */
+    const val LENIENCY: Int = 3
+
+    private const val MB = 1_000_000L
   }
 }

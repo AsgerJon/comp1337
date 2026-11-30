@@ -33,6 +33,9 @@ abstract class CompletionEngineContract {
   }
 
   private val board = StatusBoard()
+  private var now = 1_000L
+  private var warmWindow: CaretWindow? = null
+  private var warmFailure: Throwable? = null
   private val shown = mutableListOf<String>()
 
   init {
@@ -49,6 +52,7 @@ abstract class CompletionEngineContract {
       sleepFailure?.let { failure -> throw failure }
     },
     board,
+    { now },
   )
 
   private fun suggest(
@@ -74,7 +78,13 @@ abstract class CompletionEngineContract {
 
   private fun warmup(
     block: Comp1337Settings.State.() -> Unit = {},
-  ): Boolean = runBlocking { engine.warmup(settings(block)) }
+  ): Boolean = runBlocking {
+    engine.warmup(settings(block)) {
+      pause()
+      warmFailure?.let { failure -> throw failure }
+      warmWindow
+    }
+  }
 
   private fun messages(): List<String> = notices.map { it.message }
 
@@ -119,7 +129,10 @@ abstract class CompletionEngineContract {
 
   @Test
   fun answerIsCleanedAgainstTheSuffix() {
-    model.answer = { "foo)  " }
+    model.answer = {
+      now += 120
+      "foo)  "
+    }
     assertEquals("foo", suggest { maxTokens = 5 })
     val call = model.calls.single()
     assertEquals("pre", call.prompt.prefix)
@@ -128,7 +141,8 @@ abstract class CompletionEngineContract {
     assertEquals(
       listOf(
         "thinking: Asking qwen2.5-coder-1.5b",
-        "ready: Last suggestion: 3 characters from qwen2.5-coder-1.5b",
+        "ready: Last suggestion: 3 characters in 120 ms from " +
+          "qwen2.5-coder-1.5b",
       ),
       shown,
     )
@@ -288,7 +302,7 @@ abstract class CompletionEngineContract {
     model.answer = { "   " }
     assertEquals("", suggest())
     assertEquals(
-      "ready: Last request: nothing to suggest here",
+      "ready: Last request: nothing to suggest here (in 0 ms)",
       shown.last(),
     )
   }
@@ -299,6 +313,30 @@ abstract class CompletionEngineContract {
     assertEquals(listOf(disabled), shown)
     assertTrue(model.warmups.isEmpty())
     assertTrue(notices.isEmpty())
+  }
+
+  @Test
+  fun warmupUsesTheEditorWindowOrAStandIn() {
+    warmWindow = CaretWindow("class A:\n    ", "\n")
+    assertTrue(warmup())
+    val used = model.warmPrompts.single()
+    assertEquals("class A:\n    ", used.prefix)
+    assertEquals("\n", used.suffix)
+  }
+
+  @Test
+  fun cancellationWhileReadingTheEditorStopsTheWarmup() {
+    warmFailure = CancellationException("closing")
+    assertFailsWith<CancellationException> { warmup() }
+    assertTrue(model.warmups.isEmpty())
+  }
+
+  @Test
+  fun warmupWithoutAnEditorUsesTheStandIn() {
+    assertTrue(warmup())
+    val used = model.warmPrompts.single()
+    assertEquals("def warmup(", used.prefix)
+    assertEquals("):\n  pass\n", used.suffix)
   }
 
   @Test

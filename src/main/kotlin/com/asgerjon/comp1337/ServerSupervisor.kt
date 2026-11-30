@@ -43,6 +43,15 @@ class ServerSupervisor(
     }
   }
 
+  /**
+   * When the current server became ready, or 0 if there is none ready.
+   * Racing a crash at worst reports 0, which reads as long ago.
+   */
+  fun readySinceMs(): Long {
+    val run = current ?: return 0
+    return run.readyAtMs
+  }
+
   /** Forgets a remembered startup failure, allowing another attempt. */
   fun reset() {
     lock.lockInterruptibly()
@@ -119,6 +128,7 @@ class ServerSupervisor(
       }
       if (ready) {
         run.ready = true
+        run.readyAtMs = ticker.nowMs()
         status.show(
           StatusKind.READY,
           "llama-server ready at ${run.endpoint}",

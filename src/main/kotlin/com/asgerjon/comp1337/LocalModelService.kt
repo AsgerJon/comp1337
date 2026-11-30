@@ -81,7 +81,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     ManagedModel::artifact,
     installer,
     supervisor,
-  )
+  ) { System.currentTimeMillis() }
 
   private val backend = RoutingBackend(client, runtime)
 
@@ -93,8 +93,12 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       backend.complete(prompt, config)
     }
 
-    override suspend fun warmupOnce(config: CompletionConfig): Boolean =
-      runInterruptible(Dispatchers.IO) { backend.warmupOnce(config) }
+    override suspend fun warmupOnce(
+      prompt: Prompt,
+      config: CompletionConfig,
+    ): Boolean = runInterruptible(Dispatchers.IO) {
+      backend.warmupOnce(prompt, config)
+    }
   }
 
   val engine: CompletionEngine = CompletionEngine(
@@ -103,7 +107,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     ::show,
     { delay(it) },
     status,
-  )
+  ) { System.currentTimeMillis() }
 
   /**
    * Called after a suggestion was inserted into [document] at [range]:
@@ -175,7 +179,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   /** Starts (or retries) the model in the background. */
   fun warmupInBackground() {
-    scope.launch { engine.warmup(service<Comp1337Settings>().state) }
+    scope.launch {
+      engine.warmup(service<Comp1337Settings>().state) { null }
+    }
   }
 
   /** Downloads what managed mode needs, with progress and cancel. */

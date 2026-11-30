@@ -97,6 +97,21 @@ class ServerSupervisorTest {
   }
 
   @Test
+  fun readinessIsTimestamped() {
+    assertEquals(0, supervisor.readySinceMs())
+    val p = proc()
+    ready = script(false, false, true)
+    supervisor.endpoint(install, true)
+    assertEquals(1_500, supervisor.readySinceMs())
+    now = 9_000
+    supervisor.endpoint(install, true)
+    assertEquals(1_500, supervisor.readySinceMs())
+    p.alive = false
+    assertFailsWith<Comp1337Exception> { supervisor.endpoint(install, true) }
+    assertEquals(0, supervisor.readySinceMs())
+  }
+
+  @Test
   fun aReadyServerIsReused() {
     proc()
     supervisor.endpoint(install, true)

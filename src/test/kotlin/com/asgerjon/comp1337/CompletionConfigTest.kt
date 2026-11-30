@@ -76,7 +76,9 @@ class CompletionConfigTest {
   @Test
   fun managedEndpointSwitchesToLlamacppAndKeepsTheRest() {
     val c = config { maxTokens = 9 }
-    val routed = c.withManagedEndpoint("http://127.0.0.1:4242")
+    val routed = c.withManagedEndpoint("http://127.0.0.1:4242", 4_500)
+    assertEquals(4_500, routed.timeoutMs)
+    assertEquals(1_500, c.timeoutMs)
     assertSame(Backend.LLAMACPP, routed.backend)
     assertEquals("http://127.0.0.1:4242", routed.endpoint)
     assertEquals(9, routed.maxTokens)

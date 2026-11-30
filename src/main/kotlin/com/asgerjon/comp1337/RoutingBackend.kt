@@ -14,11 +14,13 @@ class RoutingBackend(
   ): Completion? =
     client.complete(prompt, route(config))
 
-  override fun warmupOnce(config: CompletionConfig): Boolean =
-    client.warmupOnce(route(config))
+  override fun warmupOnce(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Boolean = client.warmupOnce(prompt, route(config))
 
   private fun route(config: CompletionConfig): CompletionConfig {
     if (config.mode != ServerMode.MANAGED) return config
-    return config.withManagedEndpoint(managed.endpoint(config))
+    return managed.resolve(config)
   }
 }

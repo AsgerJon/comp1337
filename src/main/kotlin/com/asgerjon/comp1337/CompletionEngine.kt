@@ -16,6 +16,7 @@ class CompletionEngine(
   private val notify: (Notice) -> Unit,
   private val sleep: suspend (Long) -> Unit,
   private val status: StatusBoard,
+  private val ticker: Ticker,
 ) {
   /**
    * Returns the ghost text to show, or "" for none. [read] captures the
@@ -40,16 +41,19 @@ class CompletionEngine(
       val window = read(config) ?: return ""
       val before = status.current()
       status.show(StatusKind.THINKING, "Asking ${config.modelName}")
+      val started = ticker.nowMs()
       val text = try {
         ask(config, window, scope)
       } catch (e: CancellationException) {
         status.restore(before)
         throw e
       } ?: return ""
+      val took = "in ${ticker.nowMs() - started} ms"
       val detail = if (text.isEmpty()) {
-        "Last request: nothing to suggest here"
+        "Last request: nothing to suggest here ($took)"
       } else {
-        "Last suggestion: ${text.length} characters from " + config.modelName
+        "Last suggestion: ${text.length} characters $took from " +
+          config.modelName
       }
       status.show(StatusKind.READY, detail)
       return text
@@ -60,17 +64,29 @@ class CompletionEngine(
   }
 
   /**
-   * Warms the model if enabled, reporting failures like a request.
-   * Returns true only if a warmup request succeeded in this call.
+   * Warms the model if enabled, reporting failures like a request. The
+   * warmup prompt is the window [read] returns, where the user will
+   * start typing, so the GPU kernels and the prompt cache are ready for
+   * it; with no window it is a small stand-in. Returns true only if a
+   * warmup request succeeded in this call.
    */
-  suspend fun warmup(settings: Comp1337Settings.State): Boolean {
+  suspend fun warmup(
+    settings: Comp1337Settings.State,
+    read: suspend (CompletionConfig) -> CaretWindow?,
+  ): Boolean {
     try {
       val config = CompletionConfig.from(settings)
       if (!config.enabled) {
         status.show(StatusKind.OFF, DISABLED)
         return false
       }
-      if (!model.warmupOnce(config)) return false
+      val window = read(config)
+      val prompt = if (window == null) {
+        STAND_IN
+      } else {
+        Prompt(window.prefix, window.suffix)
+      }
+      if (!model.warmupOnce(prompt, config)) return false
       health.success()?.let(notify)
       status.show(StatusKind.READY, "${config.modelName} is warmed up")
       return true
@@ -119,3 +135,6 @@ class CompletionEngine(
       "Completions are disabled in Settings | Tools | comp1337"
   }
 }
+
+/** The warmup prompt when no editor gives a better one. */
+private val STAND_IN = Prompt("def warmup(", "):\n  pass\n")

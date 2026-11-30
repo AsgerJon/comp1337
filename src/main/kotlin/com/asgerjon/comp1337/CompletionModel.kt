@@ -15,5 +15,8 @@ interface CompletionModel {
    * Primes the model once per IDE session. Returns true if this call
    * did the warmup, false if one was already attempted.
    */
-  suspend fun warmupOnce(config: CompletionConfig): Boolean
+  suspend fun warmupOnce(
+    prompt: Prompt,
+    config: CompletionConfig,
+  ): Boolean
 }

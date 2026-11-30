@@ -46,7 +46,7 @@ class ManagedSmokeTest {
       ManagedModel::artifact,
       installer,
       supervisor,
-    )
+    ) { System.currentTimeMillis() }
     val c = config {
       managedModel = "qwen2.5-coder-0.5b"
       timeoutMs = 10_000
@@ -54,7 +54,7 @@ class ManagedSmokeTest {
     runtime.install(c) { _, _ -> }
     try {
       val backend = RoutingBackend(ModelClient(30_000), runtime)
-      assertTrue(backend.warmupOnce(c))
+      assertTrue(backend.warmupOnce(Prompt("def f(", "):\n  pass\n"), c))
       val prompt = Prompt("def add(a, b):\n    return ", "\n")
       val raw = backend.complete(prompt, c)
       val text = CompletionCleaner.clean(assertNotNull(raw).text, "\n")
