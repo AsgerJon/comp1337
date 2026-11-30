@@ -61,8 +61,8 @@
       regard for what part comp1337 may have played. comp1337 is a
       random word generator that uses a random predictor to predict what
       you might wish to write. It makes <i>no</i> attempt to provide true
-      or correct guesses. It aims only at guessing your next line of
-      code.
+      or correct guesses. It aims only at guessing what you are trying
+      to write, not what you <i>should</i> be writing.
     </p>
     <p>
       <b>LIMITATION OF LIABILITY</b>:

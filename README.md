@@ -245,7 +245,7 @@ may experience, with no regard for what part comp1337 may have played.
 The comp1337 plugin is a random word generator that uses a random
 predictor to predict what you might wish to write. It makes *no*
 attempt to provide true or correct guesses. It aims only at guessing
-your next line of code.
+what you are trying to write, not what you *should* be writing.
 
 ## LIMITATION OF LIABILITY
 
