@@ -114,6 +114,24 @@ class CompletionConfigTest {
   }
 
   @Test
+  fun aTokenIsAddedOnlyIfItCanBeSent() {
+    val c = config { mode = "external" }
+    val keyed = c.withApiKey("!sk-AZaz09_~")
+    assertEquals("!sk-AZaz09_~", keyed.apiKey)
+    assertEquals(c, keyed.withApiKey(""))
+    for (bad in listOf("a b", "a\nb", "a\u007fb", "\u00e6")) {
+      val e = assertFailsWith<Comp1337Exception> { c.withApiKey(bad) }
+      assertEquals(
+        "API token may only hold visible ASCII characters, without " +
+          "spaces",
+        e.reason,
+      )
+      assertFalse(e.reason.contains(bad))
+    }
+    assertNull(CompletionConfig.apiKeyProblem(""))
+  }
+
+  @Test
   fun endpointAndModelAreNormalized() {
     val c = config {
       endpoint = "  http://localhost:8080/v1//  "

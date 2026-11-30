@@ -34,18 +34,29 @@ class RoutingBackendTest {
 
   private val warmPrompts = mutableListOf<Prompt>()
 
-  private val routing = RoutingBackend(client) {
-    resolved += it
-    it.withManagedEndpoint("http://127.0.0.1:7000", "k", 999)
-  }
+  private val external = mutableListOf<CompletionConfig>()
+
+  private val routing = RoutingBackend(
+    client,
+    {
+      resolved += it
+      it.withManagedEndpoint("http://127.0.0.1:7000", "k", 999)
+    },
+    {
+      external += it
+      it.withApiKey("token")
+    },
+  )
 
   @Test
-  fun externalModeGoesStraightToTheConfiguredServer() {
+  fun externalModeGoesToTheConfiguredServerWithItsToken() {
     val c = config { mode = "external" }
     assertEquals("P|S", routing.complete(ps, c)?.text)
     assertTrue(routing.warmupOnce(ps, c))
-    assertSame(c, completes.single())
-    assertSame(c, warmups.single())
+    val expected = c.withApiKey("token")
+    assertEquals(listOf(expected), completes)
+    assertEquals(listOf(expected), warmups)
+    assertEquals(listOf(c, c), external)
     assertTrue(resolved.isEmpty())
   }
 
@@ -62,6 +73,7 @@ class RoutingBackendTest {
       assertSame(Backend.LLAMACPP, sent.backend)
     }
     assertEquals(listOf(c, c), resolved)
+    assertTrue(external.isEmpty())
     assertEquals(listOf(ps), warmPrompts)
   }
 }

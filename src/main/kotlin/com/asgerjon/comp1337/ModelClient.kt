@@ -86,8 +86,15 @@ class ModelClient(private val warmupTimeoutMs: Int) :
     val status = response.statusCode()
     // HttpClient never surfaces 1xx as a final status.
     if (status / 100 != 2) {
+      val hint = if (status == 401 && config.mode == ServerMode.EXTERNAL) {
+        ". Set the token it expects under Settings | Tools | comp1337 " +
+          "| External server | API token"
+      } else {
+        ""
+      }
       throw Comp1337Exception(
-        "HTTP $status from $url: ${ModelProtocol.snippet(response.body())}"
+        "HTTP $status from $url: " +
+          ModelProtocol.snippet(response.body()) + hint
       )
     }
     return ModelProtocol.parse(config.backend, response.body())

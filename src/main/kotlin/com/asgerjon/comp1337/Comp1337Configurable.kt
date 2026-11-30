@@ -1,10 +1,13 @@
 package com.asgerjon.comp1337
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindItem
@@ -14,9 +17,18 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import javax.swing.JComponent
 
-/** IDE glue: the Settings > Tools > comp1337 page. */
+/**
+ * IDE glue: the Settings > Tools > comp1337 page. The API token is not
+ * a persisted setting: it is read from and written to the IDE password
+ * storage on a pooled thread, since that storage blocks.
+ */
 class Comp1337Configurable : Configurable {
   private var panel: DialogPanel? = null
+
+  private val tokenField = JBPasswordField()
+
+  /** The stored token as last loaded or applied; null while loading. */
+  private var savedToken: String? = null
 
   override fun getDisplayName(): String = "comp1337"
 
@@ -61,7 +73,20 @@ class Comp1337Configurable : Configurable {
           )
         }
       }
-      group("External server") {
+      group("External server (advanced)") {
+        row {
+          text(
+            "For advanced users who run their own model server; managed " +
+              "mode needs no setup. These fields are only used when Mode " +
+              "is external."
+          )
+        }
+        row {
+          browserLink(
+            "How to set up external mode",
+            ServerMode.EXTERNAL_GUIDE,
+          )
+        }
         row("Backend:") {
           comboBox(Backend.ids)
             .bindItem(s::backend.toNullableProperty())
@@ -83,6 +108,16 @@ class Comp1337Configurable : Configurable {
             .bindText(s::model)
             .align(AlignX.FILL)
             .comment("Exact id from GET /v1/models (openai backend)")
+        }
+        row("API token:") {
+          cell(tokenField)
+            .align(AlignX.FILL)
+            .comment(
+              "Only if your server requires one. Sent as " +
+                "\"Authorization: Bearer &lt;token&gt;\" with every " +
+                "request. Kept in the IDE password storage, not in the " +
+                "settings files."
+            )
         }
         row("FIM template:") {
           comboBox(FimTemplate.ids)
@@ -170,7 +205,15 @@ class Comp1337Configurable : Configurable {
     return created
   }
 
-  override fun isModified(): Boolean = panel?.isModified() == true
+  override fun isModified(): Boolean =
+    panel?.isModified() == true || tokenModified()
+
+  private fun typedToken(): String = String(tokenField.password).trim()
+
+  private fun tokenModified(): Boolean {
+    val saved = savedToken ?: return false
+    return typedToken() != saved
+  }
 
   override fun apply() {
     val current = panel ?: return
@@ -178,12 +221,38 @@ class Comp1337Configurable : Configurable {
     if (errors.isNotEmpty()) {
       throw ConfigurationException(errors.joinToString("\n") { it.message })
     }
+    if (tokenModified()) {
+      val token = typedToken()
+      CompletionConfig.apiKeyProblem(token)?.let {
+        throw ConfigurationException(it)
+      }
+      savedToken = token
+      val tokens = service<LocalModelService>().externalToken
+      ApplicationManager.getApplication().executeOnPooledThread {
+        tokens.set(token)
+      }
+    }
     current.apply()
     service<LocalModelService>().settingsChanged()
   }
 
   override fun reset() {
     panel?.reset()
+    savedToken = null
+    tokenField.isEnabled = false
+    val tokens = service<LocalModelService>().externalToken
+    val app = ApplicationManager.getApplication()
+    app.executeOnPooledThread {
+      val loaded = tokens.get()
+      app.invokeLater(
+        {
+          savedToken = loaded
+          tokenField.text = loaded
+          tokenField.isEnabled = true
+        },
+        ModalityState.any(),
+      )
+    }
   }
 
   override fun disposeUIResources() {

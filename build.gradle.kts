@@ -72,6 +72,10 @@ intellijPlatform {
         <li>The managed server demands a fresh random API key per start
           (passed by environment, not command line) and has /slots, the
           web UI and cross-origin requests turned off.</li>
+        <li>External mode: optional API token, sent as a Bearer token and
+          kept in the IDE password storage.</li>
+        <li>External mode is marked as advanced, with a setup guide linked
+          from the settings page and from its error notices.</li>
         <li>Status bar indicator: ready, thinking, downloading, error,
           with the reason in its tooltip.</li>
         <li>Suggestions are cut at the end of the function around the
@@ -115,6 +119,7 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/InstallTask*",
   "com/asgerjon/comp1337/AcceptedSuggestionHandler*",
   "com/asgerjon/comp1337/Comp1337StatusWidget*",
+  "com/asgerjon/comp1337/PasswordSafeTokenStore*",
 )
 
 jacoco {

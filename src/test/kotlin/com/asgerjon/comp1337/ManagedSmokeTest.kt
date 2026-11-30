@@ -56,7 +56,7 @@ class ManagedSmokeTest {
     }
     runtime.install(c) { _, _ -> }
     try {
-      val backend = RoutingBackend(ModelClient(30_000), runtime)
+      val backend = RoutingBackend(ModelClient(30_000), runtime) { it }
       val warm = Prompt("def f(", "):\n  pass\n", listOf())
       assertTrue(backend.warmupOnce(warm, c))
       val history = listOf(

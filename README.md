@@ -12,8 +12,8 @@ leaves the machine: completions only ever go to a loopback server.
 comp1337 downloads and runs the model server itself:
 
 1. On first use it shows a notification with **Download** and
-   **Use my own server**. Nothing is downloaded until you click Download
-   (or **Download now** in the settings).
+   **Use my own server (advanced)**. Nothing is downloaded until you
+   click Download (or **Download now** in the settings).
 2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
    26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
    refuses either unless its size and SHA-256 match the pin. Files land
@@ -56,17 +56,49 @@ GPU" to force CPU.
 
 ### External mode
 
-Point comp1337 at a server you run yourself:
+**For advanced users** who already run their own model server. If you
+only want completions, use managed mode: it needs no setup.
 
-- **LM Studio / Ollama** (`backend = openai`):
-  `POST {endpoint}/completions` with a raw FIM prompt in the chosen
-  template and its stop tokens.
-- **llama.cpp `llama-server`** (`backend = llamacpp`):
-  `POST {endpoint}/infill` with `input_prefix` / `input_suffix` and
-  `cache_prompt` for KV-cache reuse.
+Setup:
+
+1. Start a server on this machine with a **base** (FIM-capable, not
+   instruct or chat) coder model, such as a Qwen2.5-Coder base model.
+2. In **Settings | Tools | comp1337**, set **Mode** to `external` and
+   fill in **External server (advanced)**:
+
+   | Server | Backend | Endpoint | Model | FIM template |
+   | --- | --- | --- | --- | --- |
+   | LM Studio | `openai` | `http://127.0.0.1:1234/v1` | id from `GET /v1/models` | matches the model |
+   | Ollama | `openai` | `http://127.0.0.1:11434/v1` | id from `GET /v1/models` | matches the model |
+   | llama-server | `llamacpp` | `http://127.0.0.1:8080` (no `/v1`) | not used | not used |
+
+   Use the port your server actually listens on.
+3. If the server requires an API token (for example `llama-server
+   --api-key`), enter it under **API token**.
+4. Click **Apply** and type in an editor. The status bar shows ● after
+   an answer, or ⚠ with the reason in its tooltip. Failures also show a
+   notice with a link back to this guide.
+
+What comp1337 sends:
+
+- `openai` backend: `POST {endpoint}/completions` with a raw FIM prompt
+  in the chosen template and its stop tokens.
+- `llamacpp` backend: `POST {endpoint}/infill` with `input_prefix` /
+  `input_suffix` and `cache_prompt` for KV-cache reuse; llama-server
+  uses the model's own FIM tokens.
 
 Only `localhost`, numeric `127.x.x.x` and loopback IPv6 such as `[::1]`
 are accepted; other host names are refused without a DNS lookup.
+
+The API token is sent as `Authorization: Bearer <token>` with every
+request. It is kept in the IDE's password storage (the system keychain
+by default), not in the settings files. A server that answers HTTP 401
+gets a notice pointing at that field.
+
+External mode is only as locked down as the server you run: comp1337
+keeps your code on loopback, but whether other users, processes or web
+pages can use the server is up to its own settings. Managed mode is
+locked down for you (see above).
 
 | Template | Models | Prompt shape |
 | --- | --- | --- |
@@ -169,6 +201,7 @@ history** button.
 | Backend | `openai` | `openai`, `llamacpp` | external only |
 | Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
 | Model | `qwen2.5-coder-1.5b` | required for `openai` | external only |
+| API token | empty | visible ASCII, no spaces | external only, in the keychain |
 | FIM template | `qwen` | see above | external `openai` only |
 | Max tokens | 64 | 1 to 1024 | generation budget |
 | Prefix chars | 4000 | 0 to 64000 | text before the caret |
@@ -178,10 +211,18 @@ history** button.
 
 ## Compatibility
 
-Supports IntelliJ Platform 2026.1 (build 261) and later, in any IDE, since
-it depends only on `com.intellij.modules.platform`. It is compiled against
-PyCharm 2026.1, and the Plugin Verifier checks it against 2026.1, 2026.2
-and 2026.3.
+Tested by hand on **PyCharm 2026.1.4 Community Edition**, and nothing
+else.
+
+It declares support for IntelliJ Platform 2026.1 (build 261) and every
+later version, in any IDE, since it depends only on
+`com.intellij.modules.platform`. It is compiled against PyCharm 2026.1,
+and the Plugin Verifier finds no API problems against 2026.1, 2026.2
+and 2026.3, so other versions are expected to work. Nobody has checked,
+and nobody plans to.
+
+So, in the words of a certain San Francisco police inspector: you've
+got to ask yourself one question: "Do I feel lucky?" Well, do ya, punk?
 
 ## Build and test
 

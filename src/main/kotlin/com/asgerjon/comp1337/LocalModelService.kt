@@ -1,5 +1,6 @@
 package com.asgerjon.comp1337
 
+import com.intellij.ide.BrowserUtil
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -87,7 +88,13 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     supervisor,
   ) { System.currentTimeMillis() }
 
-  private val backend = RoutingBackend(client, runtime)
+  /** The external server's API token, from the IDE password storage. */
+  val externalToken: TokenCache = TokenCache(PasswordSafeTokenStore)
+
+  // Runs on the IO dispatcher (see model), so the keychain read is fine.
+  private val backend = RoutingBackend(client, runtime) {
+    it.withApiKey(externalToken.get())
+  }
 
   private val model = object : CompletionModel {
     override suspend fun complete(
@@ -221,11 +228,22 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
         NotificationAction.createSimpleExpiring("Download") { install() }
       )
       notification.addAction(
-        NotificationAction.createSimpleExpiring("Use my own server") {
+        NotificationAction.createSimpleExpiring(
+          "Use my own server (advanced)"
+        ) {
           service<Comp1337Settings>().state.mode = ServerMode.EXTERNAL.id
           settingsChanged()
           ShowSettingsUtil.getInstance()
             .showSettingsDialog(null, Comp1337Configurable::class.java)
+        }
+      )
+    }
+    val external = service<Comp1337Settings>().state.mode ==
+      ServerMode.EXTERNAL.id
+    if (notice.isProblem && external) {
+      notification.addAction(
+        NotificationAction.createSimpleExpiring("External mode guide") {
+          BrowserUtil.browse(ServerMode.EXTERNAL_GUIDE)
         }
       )
     }

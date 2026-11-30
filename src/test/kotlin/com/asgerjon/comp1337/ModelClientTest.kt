@@ -203,4 +203,32 @@ class ModelClientTest {
     }
     assertTrue(e.reason.startsWith("HTTP 503 from "), e.reason)
   }
+
+  @Test
+  fun aRefusedExternalRequestPointsAtTheTokenSetting() {
+    server.status = 401
+    server.reply = "Invalid API Key"
+    val hint = ". Set the token it expects under Settings | Tools | " +
+      "comp1337 | External server | API token"
+    val external = assertFailsWith<Comp1337Exception> {
+      client.complete(ps, openai { mode = "external" })
+    }
+    assertEquals(
+      "HTTP 401 from ${server.endpoint}/completions: Invalid API Key" +
+        hint,
+      external.reason,
+    )
+    val managed = assertFailsWith<Comp1337Exception> {
+      client.complete(ps, openai {})
+    }
+    assertTrue(managed.reason.endsWith(": Invalid API Key"), managed.reason)
+    server.status = 403
+    val forbidden = assertFailsWith<Comp1337Exception> {
+      client.complete(ps, openai { mode = "external" })
+    }
+    assertTrue(
+      forbidden.reason.endsWith(": Invalid API Key"),
+      forbidden.reason,
+    )
+  }
 }

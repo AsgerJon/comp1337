@@ -7,7 +7,8 @@ import java.net.URISyntaxException
 /**
  * Validated, immutable snapshot of [Comp1337Settings.State]. Building one
  * raises [Comp1337Exception] on any invalid value instead of guessing.
- * [apiKey] is empty except on a config aimed at the managed server.
+ * [apiKey] is always empty here; the managed server's key and the
+ * external server's token are added per request.
  */
 data class CompletionConfig(
   val enabled: Boolean,
@@ -60,6 +61,15 @@ data class CompletionConfig(
     apiKey = apiKey,
     timeoutMs = timeoutMs,
   )
+
+  /**
+   * This config sending [apiKey] as its Bearer token, where "" sends
+   * none. Raises [Comp1337Exception] if it could not be sent.
+   */
+  fun withApiKey(apiKey: String): CompletionConfig {
+    apiKeyProblem(apiKey)?.let { throw Comp1337Exception(it) }
+    return copy(apiKey = apiKey)
+  }
 
   companion object {
     val MAX_TOKENS_RANGE: IntRange = 1..1024
@@ -138,6 +148,21 @@ data class CompletionConfig(
       if (!isLoopbackHost(host)) {
         return "Endpoint host '$host' is not loopback; use 127.0.0.1, " +
           "[::1] or localhost"
+      }
+      return null
+    }
+
+    /**
+     * Returns why [token] cannot go in an Authorization header, or null
+     * if it is empty or all visible ASCII. Spaces and control characters
+     * would split or break the header. The token itself is never quoted.
+     */
+    fun apiKeyProblem(token: String): String? {
+      for (c in token) {
+        if (c < '!' || c > '~') {
+          return "API token may only hold visible ASCII characters, " +
+            "without spaces"
+        }
       }
       return null
     }

@@ -15,8 +15,12 @@ class ManagedCatalogTest {
       ServerMode.MANAGED.label,
     )
     assertEquals(
-      "external: your own LM Studio / Ollama / server",
+      "external (advanced): your own LM Studio / Ollama / llama-server",
       ServerMode.EXTERNAL.label,
+    )
+    assertEquals(
+      "https://github.com/AsgerJon/comp1337#external-mode",
+      ServerMode.EXTERNAL_GUIDE,
     )
     assertSame(ServerMode.MANAGED, ServerMode.fromId("managed"))
     assertSame(ServerMode.EXTERNAL, ServerMode.fromId("external"))
