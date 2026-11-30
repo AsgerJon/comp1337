@@ -1,24 +1,77 @@
-<idea-plugin>
-    <id>com.asgerjon.comp1337</id>
-    <name>comp1337</name>
-    <vendor>AsgerJon</vendor>
-    <version>0.1.0</version>
-    <description><![CDATA[
-        comp1337 ("comp elite") provides locally deployed LLM code completions in PyCharm:
-        ghost-text inline suggestions served by a fill-in-the-middle model on your own machine.
-        Talks to a loopback-only server &mdash; LM Studio or Ollama (<code>/v1/completions</code>)
-        or llama.cpp <code>llama-server</code> (<code>/infill</code>).
-        Mayday (French <i>venez m'aider</i>, "come help me") for when Copilot is too slow.
-        Nothing leaves your machine.
-    ]]></description>
-    <depends>com.intellij.modules.platform</depends>
-    <extensions defaultExtensionNs="com.intellij">
-        <inline.completion.provider implementation="com.asgerjon.comp1337.LocalCompletionProvider"/>
-        <applicationService serviceImplementation="com.asgerjon.comp1337.Comp1337Settings"/>
-        <applicationConfigurable parentId="tools"
-                                 instance="com.asgerjon.comp1337.Comp1337Configurable"
-                                 id="com.asgerjon.comp1337.Comp1337Configurable"
-                                 displayName="comp1337"/>
-        <postStartupActivity implementation="com.asgerjon.comp1337.WarmupStartupActivity"/>
-    </extensions>
+<!-- require-restart: install, update, uninstall, enable and disable
+     always restart the IDE, so no old copy can leave threads,
+     listeners or a llama-server process behind. -->
+<idea-plugin require-restart="true">
+  <id>com.asgerjon.comp1337</id>
+  <name>comp1337</name>
+  <vendor>AsgerJon</vendor>
+  <description><![CDATA[
+    <p>
+      Inline code completions from a fill-in-the-middle model running on
+      your own machine. Suggestions appear as ghost text and are accepted
+      with Tab. Your code never leaves the machine.
+    </p>
+    <p>
+      <b>Managed mode</b> (default): after you click Download, comp1337
+      fetches a pinned llama.cpp <code>llama-server</code> build from
+      GitHub and a pinned Qwen2.5-Coder model from Hugging Face, checks
+      both against SHA-256 hashes, and runs the server on loopback for
+      you, behind a fresh random API key and with its monitoring
+      endpoint, web UI and cross-origin access turned off. Nothing is
+      downloaded without that click. The downloads (0.5 to 8.1 GB, in
+      the IDE system folder) can be removed with <b>Delete downloaded
+      files</b> in the settings; uninstalling does not remove them.
+    </p>
+    <p>
+      <b>External mode</b> (advanced; see the
+      <a href="https://github.com/AsgerJon/comp1337#external-mode">setup
+      guide</a>): use your own LM Studio or Ollama
+      (<code>/v1/completions</code>) or <code>llama-server</code>
+      (<code>/infill</code>). Endpoints that are not loopback are refused.
+      An API token, if your server needs one, is kept in the IDE password
+      storage.
+    </p>
+    <p>
+      Suggestions stay inside the function you are writing: the IDE's own
+      parser cuts them where that function ends.
+    </p>
+    <p>
+      <b>Learns from what you accept</b>: suggestions you keep are shown
+      to the model in front of every prompt, so completions lean toward
+      how you write. No training, nothing leaves your machine, one click
+      deletes it.
+    </p>
+    <p>
+      A status bar indicator shows whether it is ready, thinking,
+      downloading or failing, and why.
+    </p>
+    <p>Configure it under <b>Settings | Tools | comp1337</b>.</p>
+    <p>
+      <b>Compatibility</b>: tested by hand on PyCharm 2026.1.4 Community
+      Edition only. Later versions and other JetBrains IDEs are expected
+      to work (the Plugin Verifier finds no API problems), but nobody
+      has checked. You've got to ask yourself one question: "Do I feel
+      lucky?" Well, do ya, punk?
+    </p>
+  ]]></description>
+  <depends>com.intellij.modules.platform</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <!-- The platform asks providers in order and takes the first enabled
+         one; without "first", JetBrains' bundled Full Line completion
+         answers every request and comp1337 is never asked. -->
+    <inline.completion.provider
+        order="first"
+        implementation="com.asgerjon.comp1337.LocalCompletionProvider"/>
+    <applicationConfigurable
+        parentId="tools"
+        instance="com.asgerjon.comp1337.Comp1337Configurable"
+        id="com.asgerjon.comp1337.Comp1337Configurable"
+        displayName="comp1337"/>
+    <postStartupActivity
+        implementation="com.asgerjon.comp1337.WarmupStartupActivity"/>
+    <notificationGroup id="comp1337" displayType="BALLOON"/>
+    <statusBarWidgetFactory
+        id="comp1337.status"
+        implementation="com.asgerjon.comp1337.Comp1337StatusWidgetFactory"/>
+  </extensions>
 </idea-plugin>

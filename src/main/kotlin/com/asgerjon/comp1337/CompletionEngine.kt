@@ -1,0 +1,157 @@
+package com.asgerjon.comp1337
+
+import kotlinx.coroutines.CancellationException
+
+/**
+ * The whole completion flow minus the IDE: validate settings, debounce,
+ * read the caret window, ask the model, prune and clean the answer,
+ * route every user-fixable failure to [notify] via [health], and keep
+ * [status] current for the status bar. Cancellation is never swallowed,
+ * so stale requests die quietly; a cancelled request puts the status
+ * back as it was.
+ */
+class CompletionEngine(
+  private val model: CompletionModel,
+  private val histories: HistorySource,
+  private val health: HealthTracker,
+  private val notify: (Notice) -> Unit,
+  private val sleep: suspend (Long) -> Unit,
+  private val status: StatusBoard,
+  private val ticker: Ticker,
+) {
+  /**
+   * Returns the ghost text to show, or "" for none. [read] captures the
+   * caret window once the debounce has passed; [scope] cuts the answer
+   * at the end of the code construct around the caret, before it is
+   * cleaned. An answer cut off by the token limit loses its unfinished
+   * last line first.
+   */
+  suspend fun suggest(
+    settings: Comp1337Settings.State,
+    direct: Boolean,
+    read: suspend (CompletionConfig) -> CaretWindow?,
+    scope: suspend (String) -> String,
+  ): String {
+    try {
+      val config = CompletionConfig.from(settings)
+      if (!config.enabled) {
+        status.show(StatusKind.OFF, DISABLED)
+        return ""
+      }
+      if (!direct) sleep(config.debounceMs.toLong())
+      val window = read(config) ?: return ""
+      val before = status.current()
+      status.show(StatusKind.THINKING, "Asking ${config.modelName}")
+      val started = ticker.nowMs()
+      val text = try {
+        ask(config, window, scope)
+      } catch (e: CancellationException) {
+        status.restore(before)
+        throw e
+      } ?: return ""
+      val took = "in ${ticker.nowMs() - started} ms"
+      val detail = if (text.isEmpty()) {
+        "Last request: nothing to suggest here ($took)"
+      } else {
+        "Last suggestion: ${text.length} characters $took from " +
+          config.modelName
+      }
+      status.show(StatusKind.READY, detail)
+      return text
+    } catch (e: Comp1337Exception) {
+      failed(e)
+      return ""
+    }
+  }
+
+  /**
+   * Warms the model if enabled, reporting failures like a request. The
+   * warmup prompt is the history library plus the window [read] returns,
+   * where the user will start typing, so the GPU kernels and the prompt
+   * cache (above all the library) are ready for it; with no window the
+   * code part is a small stand-in. Returns true only if a warmup request
+   * succeeded in this call.
+   */
+  suspend fun warmup(
+    settings: Comp1337Settings.State,
+    read: suspend (CompletionConfig) -> CaretWindow?,
+  ): Boolean {
+    try {
+      val config = CompletionConfig.from(settings)
+      if (!config.enabled) {
+        status.show(StatusKind.OFF, DISABLED)
+        return false
+      }
+      val window = read(config)
+      val prompt = if (window == null) {
+        prompt(STAND_IN_PREFIX, STAND_IN_SUFFIX, config)
+      } else {
+        prompt(window.prefix, window.suffix, config)
+      }
+      if (!model.warmupOnce(prompt, config)) return false
+      health.success()?.let(notify)
+      status.show(StatusKind.READY, "${config.modelName} is warmed up")
+      return true
+    } catch (e: Comp1337Exception) {
+      failed(e)
+      return false
+    }
+  }
+
+  /** The cleaned answer, or null if the model timed out. */
+  private suspend fun ask(
+    config: CompletionConfig,
+    window: CaretWindow,
+    scope: suspend (String) -> String,
+  ): String? {
+    val request = prompt(window.prefix, window.suffix, config)
+    val raw = model.complete(request, config)
+    if (raw == null) {
+      health.timeout(config.timeoutMs)?.let(notify)
+      status.show(
+        StatusKind.SLOW,
+        "No answer within ${config.timeoutMs} ms",
+      )
+      return null
+    }
+    health.success()?.let(notify)
+    val whole = if (raw.truncated) {
+      raw.text.substringBeforeLast('\n', "")
+    } else {
+      raw.text
+    }
+    return CompletionCleaner.clean(scope(whole), window.suffix)
+  }
+
+  private fun prompt(
+    prefix: String,
+    suffix: String,
+    config: CompletionConfig,
+  ): Prompt {
+    val history = if (config.useHistory) {
+      histories.files(config)
+    } else {
+      listOf()
+    }
+    return Prompt(prefix, suffix, history)
+  }
+
+  private fun failed(e: Comp1337Exception) {
+    health.failure(e.reason, e.fix)?.let(notify)
+    val kind = if (e.fix == Fix.INSTALL_MANAGED) {
+      StatusKind.NEEDS_DOWNLOAD
+    } else {
+      StatusKind.ERROR
+    }
+    status.show(kind, e.reason)
+  }
+
+  private companion object {
+    const val DISABLED =
+      "Completions are disabled in Settings | Tools | comp1337"
+  }
+}
+
+/** The warmup prompt when no editor gives a better one. */
+private const val STAND_IN_PREFIX = "def warmup("
+private const val STAND_IN_SUFFIX = "):\n  pass\n"

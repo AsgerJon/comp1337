@@ -1,0 +1,58 @@
+name: platforms
+
+# Managed mode end to end on the systems the build VM cannot run:
+# Windows and macOS on both Apple silicon and Intel. Each job runs the
+# unit tests, then ManagedSmokeTest, which downloads the pinned
+# llama-server and the 0.5B model (about 600 MB), starts the server with
+# the default settings and asks it for a completion.
+
+# Manual only: Actions | platforms | Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  managed:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+          - name: macOS Apple silicon
+            os: macos-latest
+          - name: macOS Intel
+            os: macos-15-intel
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Unit tests
+        run: ./gradlew test --console=plain
+      - name: Managed smoke test
+        env:
+          COMP1337_SMOKE: "1"
+        run: ./gradlew test --tests '*ManagedSmokeTest' --console=plain
+      - name: Annotate failed tests
+        if: failure()
+        run: |
+          PY=$(command -v python3 || command -v python)
+          "$PY" -I .github/scripts/annotate_failures.py build/test-results
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: test-reports-${{ matrix.os }}
+          path: |
+            build/reports/tests/
+            build/test-results/

@@ -1,75 +1,289 @@
 # comp1337
 
-comp1337 ("comp elite") provides locally deployed LLM code completions for PyCharm:
-ghost-text inline suggestions served by a fill-in-the-middle (FIM) model on your own
-machine. Mayday — from the French *venez m'aider*, "come help me" — for when cloud
-Copilot is too slow. Nothing leaves your machine; all traffic is loopback-only.
+comp1337 ("comp elite") provides inline code completions in JetBrains
+IDEs from a fill-in-the-middle (FIM) model running on your own machine.
+Suggestions render as ghost text and accept with Tab. Your code never
+leaves the machine: completions only ever go to a loopback server.
 
-## How it works
+## Two ways to run the model
+
+### Managed mode (default)
+
+comp1337 downloads and runs the model server itself:
+
+1. On first use it shows a notification with **Download** and
+   **Use my own server (advanced)**. Nothing is downloaded until you
+   click Download (or **Download now** in the settings).
+2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
+   26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
+   refuses either unless its size and SHA-256 match the pin. Files land
+   under the IDE system folder, in `comp1337/`, under content-addressed
+   names. After each install it deletes server builds and models that no
+   current pin uses (older plugin versions' files, cancelled downloads);
+   models of the other current choices stay, so switching back is free.
+3. It starts `llama-server` on a free loopback port, waits for
+   `/health`, and stops it when the IDE exits. A server that fails to
+   start is reported once (with the tail of its log) and not retried
+   until you change the settings or reinstall.
+
+The server is locked down so other users and processes on the machine,
+and web pages in your browser, cannot use it or watch your code go by:
+
+- Every start gets a fresh random 256-bit API key. comp1337 hands it to
+  `llama-server` in the `LLAMA_API_KEY` environment variable, not on
+  the command line (which every user can read in the process list), and
+  sends it as a Bearer token. Requests without it get HTTP 401; only
+  `/health` stays open.
+- `--no-slots` turns off `/slots`, which would show the prompts being
+  processed; `--no-webui` turns off the built-in chat page.
+- `--cors-origins localhost` refuses cross-origin requests, so no web
+  page can reach the server through your browser.
+- Inherited `LLAMA_*` environment variables are dropped before the
+  start, since `llama-server` reads most options from them; others
+  (such as GPU device selection) pass through.
+
+| Model | Download | Notes |
+| --- | --- | --- |
+| Qwen2.5-Coder 0.5B | 0.5 GB | fine on CPU |
+| Qwen2.5-Coder 1.5B | 1.6 GB | default, about 3 GB VRAM |
+| Qwen2.5-Coder 7B | 8.1 GB | about 10 GB VRAM |
+
+All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
+
+**Disk space:** the settings page shows how much the downloads take and
+where, and **Delete downloaded files** stops the server and removes
+them (your history stays). Uninstalling the plugin does not delete
+them, so click that button first, or delete the `comp1337` folder in
+the IDE system folder by hand.
+Qwen2.5-Coder 3B is left out because of its research-only license.
+
+Builds exist for Linux and Windows (x64 and arm64, Vulkan) and macOS
+(Apple silicon and Intel, Metal). The Vulkan builds fall back to their
+bundled CPU backends when no Vulkan device is present. Turn off "Use the
+GPU" to force CPU.
+
+### External mode
+
+**For advanced users** who already run their own model server. If you
+only want completions, use managed mode: it needs no setup.
+
+Setup:
+
+1. Start a server on this machine with a **base** (FIM-capable, not
+   instruct or chat) coder model, such as a Qwen2.5-Coder base model.
+2. In **Settings | Tools | comp1337**, set **Mode** to `external` and
+   fill in **External server (advanced)**:
+
+   | Server | Backend | Endpoint | Model | FIM template |
+   | --- | --- | --- | --- | --- |
+   | LM Studio | `openai` | `http://127.0.0.1:1234/v1` | id from `GET /v1/models` | matches the model |
+   | Ollama | `openai` | `http://127.0.0.1:11434/v1` | id from `GET /v1/models` | matches the model |
+   | llama-server | `llamacpp` | `http://127.0.0.1:8080` (no `/v1`) | not used | not used |
+
+   Use the port your server actually listens on.
+3. If the server requires an API token (for example `llama-server
+   --api-key`), enter it under **API token**.
+4. Click **Apply** and type in an editor. The status bar shows ● after
+   an answer, or ⚠ with the reason in its tooltip. Failures also show a
+   notice with a link back to this guide.
+
+What comp1337 sends:
+
+- `openai` backend: `POST {endpoint}/completions` with a raw FIM prompt
+  in the chosen template and its stop tokens.
+- `llamacpp` backend: `POST {endpoint}/infill` with `input_prefix` /
+  `input_suffix` and `cache_prompt` for KV-cache reuse; llama-server
+  uses the model's own FIM tokens.
+
+Only `localhost`, numeric `127.x.x.x` and loopback IPv6 such as `[::1]`
+are accepted; other host names are refused without a DNS lookup.
+
+The API token is sent as `Authorization: Bearer <token>` with every
+request. It is kept in the IDE's password storage (the system keychain
+by default), not in the settings files. A server that answers HTTP 401
+gets a notice pointing at that field.
+
+External mode is only as locked down as the server you run: comp1337
+keeps your code on loopback, but whether other users, processes or web
+pages can use the server is up to its own settings. Managed mode is
+locked down for you (see above).
+
+| Template | Models | Prompt shape |
+| --- | --- | --- |
+| `qwen` | Qwen2.5-Coder, Qwen3-Coder | `<\|fim_prefix\|>P<\|fim_suffix\|>S<\|fim_middle\|>` |
+| `starcoder2` | StarCoder2 | `<fim_prefix>P<fim_suffix>S<fim_middle>` |
+| `codellama` | Code Llama | `<PRE> P <SUF>S <MID>` |
+| `deepseek` | DeepSeek-Coder | `<｜fim▁begin｜>P<｜fim▁hole｜>S<｜fim▁end｜>` |
+| `codestral` | Codestral | `[SUFFIX]S[PREFIX]P` |
+
+Use a base (non-instruct) model for true FIM.
+
+## Your history in every prompt
+
+comp1337 shows the model the suggestions you accepted, so completions
+lean toward how you write code. No training: the history is part of
+the prompt, and llama-server caches it.
+
+**What is recorded.** Only suggestions, never what you type yourself:
+
+- **Accepted**, and still exactly as inserted when the keep time
+  (30 s by default) ends: kept, and shown to the model.
+- **Undone** with Undo: recorded as undone, never shown to the model (a
+  code model imitates what it sees, so showing it would backfire).
+- **Edited or deleted by hand** within the keep time: not recorded.
+
+Each entry is one JSON line in `training-data.jsonl` in the IDE system
+folder, under `comp1337/`: the time, file, model, up to 1500 characters
+before the suggestion, the suggestion, and up to 500 after it. Nothing
+leaves the machine.
+
+**How it is shown.** The accepted suggestions, each with up to 300
+characters before and 100 after, go in front of every prompt as files of
+a repository, the format Qwen2.5-Coder was trained on (llama-server's
+`input_extra` in managed mode; written into the prompt for the `qwen`
+template in external mode). Oldest first, so a new accept is appended
+and only that one file costs processing; everything before it stays in
+llama-server's prompt cache. When the library outgrows its budget it is
+reset to the newest history that fills three quarters of it, so the one
+full re-read this costs is rare. The startup warmup builds the cache.
+
+Managed mode gives the 0.5B and 1.5B models their full 32k-token context
+(16k for 7B), and the history budget (60,000 characters by default) is
+capped to what fits. Without a GPU, keep the budget small: a long
+prompt slows every answer on a CPU.
+
+Settings | Tools | comp1337 shows the counts and has a **Delete
+history** button.
+
+## How completions work
 
 - Implements the IntelliJ Platform inline completion extension point
-  (`com.intellij.inline.completion.provider`, platform 2024.2+), so suggestions render
-  as ghost text and accept with Tab.
-- On each trigger it sends the text around the caret (windowed by `prefixChars` /
-  `suffixChars`) to a local HTTP server:
-  - **LM Studio / Ollama** (`backend = openai`): `POST {endpoint}/completions` with a
-    `<|fim_prefix|>…<|fim_suffix|>…<|fim_middle|>` prompt and FIM stop tokens.
-  - **llama.cpp `llama-server`** (`backend = llamacpp`): `POST {endpoint}/infill` with
-    `input_prefix` / `input_suffix` and `cache_prompt` for KV-cache reuse.
-- Every request is wrapped in `withTimeoutOrNull` and is coroutine-cancellable; the
-  platform cancels stale requests as you keep typing, and a startup activity warms the
-  model so the first completion does not pay load time.
-
-## Recommended setup (RTX 5060, 8 GB VRAM)
-
-Qwen2.5-Coder-1.5B, Q4_K_M GGUF (base variant for true FIM) in **LM Studio ≥ 0.3.15**
-(the CUDA 12.8 engine auto-selected for RTX 50-series needs a current 580+ driver).
-~1 GB VRAM, leaving room for the KV cache; 64 tokens land well under a second on GPU.
-
-1. In LM Studio: download the model, Load it with GPU offload at 100% and context 4096.
-2. `lms server start` — binds `127.0.0.1:1234` by default; keep "Serve on Local Network"
-   off. JIT-loaded models stay resident (no idle unload), or preload with `lms load`.
-3. `curl http://127.0.0.1:1234/v1/models` and copy the exact model id.
-4. In PyCharm: Settings → Tools → comp1337 — set endpoint `http://127.0.0.1:1234/v1`,
-   backend `openai`, model id from step 3, max tokens 64, timeout 1500 ms.
-
-Smoke-test the FIM path without the IDE:
-
-```bash
-curl http://127.0.0.1:1234/v1/completions -H 'Content-Type: application/json' -d '{
-  "model": "<id-from-/v1/models>",
-  "prompt": "<|fim_prefix|>def add(a, b):\n    return <|fim_suffix|>\n<|fim_middle|>",
-  "max_tokens": 16, "temperature": 0, "stream": false,
-  "stop": ["<|fim_suffix|>", "<|fim_middle|>"]
-}'
-```
-
-## Build and run
-
-Builds with Kotlin 2.3.21 (PyCharm 2026.1 ships Kotlin metadata 2.3.0) on a
-JDK 21 toolchain, auto-provisioned via the Foojay resolver if missing. Plugin
-bytecode targets Java 21, so it runs on PyCharm 2025.2+ (`sinceBuild = 252`,
-no `untilBuild` cap — 2025.2 was the first JBR 21 release). The build targets
-the unified PyCharm `2026.1` (artifact `pycharm-2026.1.tar.gz`; the separate
-`pycharm-community` artifact was discontinued after 2025.3). Use the marketing
-version in `create(...)`.
-
-```bash
-gradle wrapper          # once, to generate ./gradlew (needs network access)
-./gradlew runIde        # sandboxed PyCharm with the plugin installed
-./gradlew buildPlugin   # plugin zip in build/distributions
-```
-
-Install the zip via Settings → Plugins → gear → Install Plugin from Disk.
+  (`com.intellij.inline.completion.provider`), registered first: the
+  IDE asks providers in order and takes the first willing one, so
+  otherwise JetBrains' bundled Full Line completion would answer every
+  request. Turn comp1337 off in its settings to get Full Line back.
+- Typing triggers a request after a short debounce; the explicit
+  "show inline completion" action triggers one immediately. Every newer
+  keystroke cancels the request in flight, which aborts the HTTP exchange.
+- llama-server gets half the request timeout as `t_max_predict_ms`:
+  once it has generated that long and finished a line, it stops and
+  returns what it has, so a slow answer still gives you the current
+  line instead of a timeout. External servers have no such limit.
+- The answer is pruned before display:
+  - if the server stopped at the token limit, the unfinished last line
+    is dropped;
+  - the IDE parses the file as it would read with the suggestion
+    inserted, and the suggestion is cut where the innermost named
+    element around the caret (function, class) ends, so finishing the
+    current function never runs on into the next one;
+  - mid-line it is cut to one line, and text that repeats what already
+    follows the caret is dropped.
+- The status bar shows what comp1337 is doing: `comp1337 ●` ready,
+  `…` thinking or starting llama-server, `↓` needs download or
+  downloading, `⚠` error or timeouts, `○` off. The tooltip has the
+  detail (the exact error, the server's port, how long the last
+  suggestion took, or "nothing to suggest here" when the model answered
+  with nothing usable); a click opens the settings.
+- Failures are reported, not swallowed: a bad setting, an unreachable
+  server, an HTTP error or a run of timeouts shows one notification per
+  distinct problem, and another when the server recovers.
+- A startup activity warms the model (and in managed mode starts the
+  server) once per IDE session, with the code around the caret of the
+  editor you have open, so the GPU kernels and the prompt cache are
+  ready where you start typing.
+- For the first minute after llama-server starts, managed requests get
+  three times the timeout while it warms up.
 
 ## Settings
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| Enabled | true | master switch |
-| Backend | `openai` | `openai` (`/v1/completions`) or `llamacpp` (`/infill`) |
-| Endpoint | `http://127.0.0.1:1234/v1` | loopback base URL of the model server |
-| Model | `qwen2.5-coder-1.5b` | exact id from `/v1/models` |
-| Max tokens | 64 | generation budget per suggestion |
-| Prefix / suffix chars | 4000 / 1000 | prompt window around the caret |
-| Timeout (ms) | 1500 | hard cap per request; slow responses are dropped |
+| Setting | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| Enabled | true | | master switch |
+| Mode | `managed` | `managed`, `external` | who runs the server |
+| Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
+| Use the GPU | true | | managed only; `-ngl 999` or `0` |
+| Record accepted suggestions | true | | build the history |
+| Keep time (s) | 30 | 1 to 600 | wait before judging an accept |
+| Show the model my accepted suggestions | true | | history in prompts |
+| History (characters) | 60000 | 1000 to 300000 | capped to the context |
+| Backend | `openai` | `openai`, `llamacpp` | external only |
+| Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
+| Model | `qwen2.5-coder-1.5b` | required for `openai` | external only |
+| API token | empty | visible ASCII, no spaces | external only, in the keychain |
+| FIM template | `qwen` | see above | external `openai` only |
+| Max tokens | 64 | 1 to 1024 | generation budget |
+| Prefix chars | 4000 | 0 to 64000 | text before the caret |
+| Suffix chars | 1000 | 0 to 64000 | text after the caret |
+| Timeout (ms) | 1500 | 100 to 60000 | slower answers are dropped |
+| Debounce (ms) | 100 | 0 to 2000 | pause after typing |
+
+## Compatibility
+
+Tested by hand on **PyCharm 2026.1.4 Community Edition**, and nothing
+else.
+
+It declares support for IntelliJ Platform 2026.1 (build 261) and every
+later version, in any IDE, since it depends only on
+`com.intellij.modules.platform`. It is compiled against PyCharm 2026.1,
+and the Plugin Verifier finds no API problems against 2026.1, 2026.2
+and 2026.3, so other versions are expected to work. Nobody has checked,
+and nobody plans to.
+
+So, in the words of a certain San Francisco police inspector: you've
+got to ask yourself one question: "Do I feel lucky?" Well, do ya, punk?
+
+## Build and test
+
+Needs JDK 21. The first build downloads PyCharm 2026.1 (several GB) as
+the compile target.
+
+```bash
+./gradlew check          # tests, coverage gate, mutation gate
+./gradlew runIde         # sandboxed IDE with the plugin installed
+./gradlew buildPlugin    # plugin zip in build/distributions
+./gradlew verifyPlugin   # Plugin Verifier against supported IDEs
+```
+
+CI (GitHub Actions, started by hand only: Actions, pick the workflow,
+Run workflow, pick the branch): `build.yml` runs `check`, `buildPlugin`
+and `verifyPlugin` on Linux. `platforms.yml` runs the unit tests and
+the managed smoke test (below) on Windows x64 and on macOS for both
+Apple silicon and Intel, which the build machine cannot cover; failed
+tests show as annotations on the run.
+
+`check` fails unless both gates pass:
+
+- **JaCoCo**: 100% line and branch coverage of every class except the
+  six IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
+  `Comp1337Configurable`, `WarmupStartupActivity`, `InstallTask`,
+  `AcceptedSuggestionHandler`). Those only connect platform types to the
+  measured classes and need a running IDE.
+- **PIT** (`STRONGER` mutators): 100% mutation score over the same
+  classes. To keep that honest for Kotlin:
+  - Main sources compile without Kotlin's null-check intrinsics, since a
+    check that Kotlin callers can never trip is a mutant no test can kill.
+  - The engine tests run twice, with collaborators that suspend and
+    with ones that answer immediately, so both paths of every
+    suspension point are exercised.
+  - `pitest-kotlin-filter` drops two kinds of unkillable mutant: the
+    `throwOnFailure` call on entry to a suspend function's state machine
+    (nothing can have failed yet), and the `closeFinally` call of
+    Kotlin's `use {}` (skipping it only leaks a file descriptor, which a
+    test on Linux cannot observe).
+
+`ManagedSmokeTest` runs the real thing: it downloads the pinned
+llama-server and 0.5B model, starts the server, checks a completion
+and checks that a request without the API key is refused. It needs
+network and about 600 MB, so it only runs with
+`COMP1337_SMOKE=1 ./gradlew test --tests '*ManagedSmokeTest'`.
+
+Reports land in `build/reports/jacoco` and `build/reports/pitest`.
+
+## Publishing
+
+`./gradlew signPlugin publishPlugin` reads `CERTIFICATE_CHAIN`,
+`PRIVATE_KEY`, `PRIVATE_KEY_PASSWORD` and `PUBLISH_TOKEN` from the
+environment.
+
+The name: Mayday, from the French *venez m'aider* ("come help me"), for
+when cloud Copilot is too slow.

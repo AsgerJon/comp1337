@@ -4,53 +4,81 @@ import com.intellij.codeInsight.inline.completion.InlineCompletionEvent
 import com.intellij.codeInsight.inline.completion.InlineCompletionProvider
 import com.intellij.codeInsight.inline.completion.InlineCompletionProviderID
 import com.intellij.codeInsight.inline.completion.InlineCompletionRequest
-import com.intellij.codeInsight.inline.completion.elements.InlineCompletionGrayTextElement
-import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionSingleSuggestion
-import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionSuggestion
-import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionVariant
-import com.intellij.openapi.application.ReadAction
+// Wildcards only because these FQNs exceed the 77-column limit.
+import com.intellij.codeInsight.inline.completion.elements.*
+import com.intellij.codeInsight.inline.completion.suggestion.*
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.Logger
+import com.intellij.psi.PsiFileFactory
+import com.intellij.psi.PsiNameIdentifierOwner
 
+/**
+ * IDE glue for the inline completion extension point. The flow itself
+ * lives in [CompletionEngine]; this class only adapts platform types.
+ */
 class LocalCompletionProvider : InlineCompletionProvider {
-    override val id: InlineCompletionProviderID = InlineCompletionProviderID("comp1337")
+  override val id: InlineCompletionProviderID =
+    InlineCompletionProviderID("comp1337")
 
-    override fun isEnabled(event: InlineCompletionEvent): Boolean {
-        val enabled = service<Comp1337Settings>().state.enabled
-        LOG.info("comp1337: isEnabled(event=${event::class.simpleName}) -> $enabled")
-        return enabled
+  override val insertHandler = AcceptedSuggestionHandler()
+
+  override fun isEnabled(event: InlineCompletionEvent): Boolean =
+    service<Comp1337Settings>().state.enabled &&
+      TriggerPolicy.accepts(event)
+
+  override suspend fun getSuggestion(
+    request: InlineCompletionRequest,
+  ): InlineCompletionSuggestion {
+    val engine = service<LocalModelService>().engine
+    val settings = service<Comp1337Settings>().state
+    val direct = TriggerPolicy.isDirect(request.event)
+    // endOffset is the caret; startOffset is before the typed character.
+    val read: suspend (CompletionConfig) -> CaretWindow? = { config ->
+      readAction {
+        CaretWindow.around(
+          request.document.charsSequence,
+          request.endOffset,
+          config,
+        )
+      }
     }
-
-    override suspend fun getSuggestion(request: InlineCompletionRequest): InlineCompletionSuggestion {
-        val settings = service<Comp1337Settings>().state
-        if (!settings.enabled) return InlineCompletionSuggestion.Empty
-
-        val offset = request.startOffset
-        val text = ReadAction.compute<String, RuntimeException> { request.document.text }
-        if (offset < 0 || offset > text.length) return InlineCompletionSuggestion.Empty
-
-        val prefix = text.substring(0, offset).takeLast(settings.prefixChars)
-        val suffix = text.substring(offset).take(settings.suffixChars)
-
-        val startedAt = System.currentTimeMillis()
-        val completion = service<LocalModelService>().complete(prefix, suffix, settings)
-        val elapsed = System.currentTimeMillis() - startedAt
-
-        if (completion.isNullOrBlank()) {
-            LOG.info("comp1337: no completion at offset=$offset after ${elapsed}ms")
-            return InlineCompletionSuggestion.Empty
+    val text = engine.suggest(settings, direct, read) { completion ->
+      if (completion.isEmpty()) completion else readAction {
+        scoped(request, completion)
+      }
+    }
+    if (text.isEmpty()) return InlineCompletionSuggestion.Empty
+    return object : InlineCompletionSingleSuggestion {
+      override suspend fun getVariant(): InlineCompletionVariant =
+        InlineCompletionVariant.build {
+          emit(InlineCompletionGrayTextElement(text))
         }
-        LOG.info("comp1337: ${completion.length} chars at offset=$offset in ${elapsed}ms")
-
-        return object : InlineCompletionSingleSuggestion {
-            override suspend fun getVariant(): InlineCompletionVariant =
-                InlineCompletionVariant.build {
-                    emit(InlineCompletionGrayTextElement(completion))
-                }
-        }
     }
+  }
 
-    companion object {
-        private val LOG = Logger.getInstance(LocalCompletionProvider::class.java)
+  /**
+   * Parses the file as it would read with [completion] at the caret and
+   * lets [ScopeCut] trim it to the named element around the caret.
+   */
+  private fun scoped(
+    request: InlineCompletionRequest,
+    completion: String,
+  ): String {
+    val caret = request.endOffset
+    val chars = request.document.charsSequence
+    val text = chars.subSequence(0, caret).toString() + completion +
+      chars.subSequence(caret, chars.length)
+    val copy = PsiFileFactory.getInstance(request.file.project)
+      .createFileFromText(request.file.name, request.file.language, text)
+    val spans = mutableListOf<Pair<Int, Int>>()
+    var element = copy.findElementAt(caret)
+    while (element != null) {
+      if (element is PsiNameIdentifierOwner) {
+        val range = element.textRange
+        spans.add(range.startOffset to range.endOffset)
+      }
+      element = element.parent
     }
+    return ScopeCut.cut(completion, text, caret, spans)
+  }
 }
