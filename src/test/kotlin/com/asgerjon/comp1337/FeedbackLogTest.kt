@@ -17,9 +17,10 @@ class FeedbackLogTest {
   lateinit var dir: Path
 
   private var tick = 0
-  private val path: Path get() = dir.resolve("sub/training.jsonl")
+  private val path: Path get() = dir.resolve("sub/history.jsonl")
+  private val legacy: Path get() = dir.resolve("sub/training-data.jsonl")
 
-  private fun log() = FeedbackLog(path) {
+  private fun log() = FeedbackLog(path, legacy) {
     tick += 1
     "T$tick"
   }
@@ -111,8 +112,8 @@ class FeedbackLogTest {
       Files.writeString(path, "\n$line\n")
       val e = assertFailsWith<Comp1337Exception>(line) { log().entries() }
       assertEquals(
-        "Line 2 of $path is not a training example; delete the " +
-          "training data to start over",
+        "Line 2 of $path is not a history entry; delete the " +
+          "history to start over",
         e.reason,
       )
       assertSame(Fix.DELETE_FEEDBACK, e.fix)
@@ -126,15 +127,67 @@ class FeedbackLogTest {
     Files.createDirectories(path.parent)
     Files.write(path, byteArrayOf(0xC3.toByte(), 0x28))
     val read = assertFailsWith<Comp1337Exception> { log().entries() }
-    assertTrue(read.reason.startsWith("Cannot read training data $path: "))
+    assertTrue(read.reason.startsWith("Cannot read history $path: "))
     assertSame(Fix.DELETE_FEEDBACK, read.fix)
     val blocked = dir.resolve("file")
     Files.writeString(blocked, "")
-    val l = FeedbackLog(blocked.resolve("t.jsonl")) { "t" }
+    val l = FeedbackLog(blocked.resolve("t.jsonl"), legacy) { "t" }
     val write = assertFailsWith<Comp1337Exception> {
       l.record(FeedbackLabel.ACCEPTED, "f", "m", "b", "s", "a")
     }
-    assertTrue(write.reason.startsWith("Cannot write training data "))
+    assertTrue(write.reason.startsWith("Cannot write history "))
     assertTrue(l.entries().isEmpty())
+  }
+
+  private fun oldEntry(suggestion: String): String =
+    """{"time":"t","label":"accepted","file":"f","model":"m",""" +
+      """"before":"b","suggestion":"$suggestion","after":"a"}""" + "\n"
+
+  @Test
+  fun anOlderVersionsHistoryIsMovedOver() {
+    Files.createDirectories(legacy.parent)
+    Files.writeString(legacy, oldEntry("kept"))
+    assertEquals("kept", log().accepted().single().suggestion)
+    assertFalse(Files.exists(legacy))
+    assertEquals(oldEntry("kept"), Files.readString(path))
+  }
+
+  @Test
+  fun aCurrentHistoryWinsOverAnOldOne() {
+    Files.createDirectories(path.parent)
+    Files.writeString(path, oldEntry("new"))
+    Files.writeString(legacy, oldEntry("old"))
+    assertEquals("new", log().accepted().single().suggestion)
+    assertEquals(oldEntry("old"), Files.readString(legacy))
+  }
+
+  @Test
+  fun anOldFolderIsNotTakenForAHistory() {
+    Files.createDirectories(legacy)
+    assertTrue(log().entries().isEmpty())
+    assertTrue(Files.isDirectory(legacy))
+  }
+
+  @Test
+  fun aFailedMoveIsReported() {
+    val stray = dir.resolve("old.jsonl")
+    Files.writeString(stray, oldEntry("x"))
+    val target = dir.resolve("missing/history.jsonl")
+    val l = FeedbackLog(target, stray) { "t" }
+    val e = assertFailsWith<Comp1337Exception> { l.entries() }
+    assertTrue(
+      e.reason.startsWith("Cannot move history $stray to $target: "),
+      e.reason,
+    )
+    assertTrue(Files.exists(stray))
+  }
+
+  @Test
+  fun forgettingAlsoDeletesAnOldHistory() {
+    Files.createDirectories(legacy.parent)
+    Files.writeString(legacy, oldEntry("old"))
+    log().forget()
+    assertFalse(Files.exists(legacy))
+    assertFalse(Files.exists(path))
   }
 }

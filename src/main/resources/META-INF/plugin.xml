@@ -50,8 +50,7 @@
       <b>Compatibility</b>: tested by hand on PyCharm 2026.1.4 Community
       Edition only. Later versions and other JetBrains IDEs are expected
       to work (the Plugin Verifier finds no API problems), but nobody
-      has checked. You've got to ask yourself one question: "Do I feel
-      lucky?" Well, do ya, punk?
+      has checked.
     </p>
     <p>
       <b>No warranty</b>: this is made available as is, with no promise

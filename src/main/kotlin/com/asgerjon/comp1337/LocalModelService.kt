@@ -44,11 +44,11 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /** What the status bar widget shows. */
   val status: StatusBoard = StatusBoard()
 
-  /** Accepted and undone suggestions: the personal LoRA's training data. */
-  val feedback: FeedbackLog =
-    FeedbackLog(root.resolve("training-data.jsonl")) {
-      Instant.now().toString()
-    }
+  /** Accepted and undone suggestions: the history shown to the model. */
+  val feedback: FeedbackLog = FeedbackLog(
+    root.resolve("history.jsonl"),
+    root.resolve("training-data.jsonl"),
+  ) { Instant.now().toString() }
 
   private val ledger =
     FeedbackLedger(feedback) { System.currentTimeMillis() }

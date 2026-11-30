@@ -7,8 +7,8 @@ import com.intellij.openapi.components.service
 
 /**
  * IDE glue: does the platform's usual post-insert work, then hands the
- * inserted range to [LocalModelService.accepted] to collect training
- * data for the personal LoRA.
+ * inserted range to [LocalModelService.accepted], which decides whether
+ * it joins the history.
  */
 class AcceptedSuggestionHandler : InlineCompletionInsertHandler {
   override fun afterInsertion(
