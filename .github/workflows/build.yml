@@ -1,8 +1,10 @@
 name: build
 
-# Manual only: Actions | build | Run workflow.
+# Manual only: Actions | build | Run workflow, or as a step of a release
+# button (release.yml). Nothing starts it on a push.
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

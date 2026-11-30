@@ -309,8 +309,33 @@ network and about 600 MB, so it only runs with
 
 Reports land in `build/reports/jacoco` and `build/reports/pitest`.
 
-## Publishing
+## Releasing
 
-`./gradlew signPlugin publishPlugin` reads `CERTIFICATE_CHAIN`,
-`PRIVATE_KEY`, `PRIVATE_KEY_PASSWORD` and `PUBLISH_TOKEN` from the
-environment.
+Releases are cut by nine buttons under GitHub Actions, the same release
+machinery as worktoy: `micro-dev`, `micro-rc`, `micro-lts`, and the
+same for `minor` and `major`. Each runs by hand only, from `main`
+alone. A press tests everything (`check`, the Plugin Verifier and the
+Windows and macOS smoke tests), stamps the version into
+`build.gradle.kts`, builds the plugin, uploads it to the JetBrains
+Marketplace and cuts a GitHub release with the zip attached:
+
+| Kind | Version | Marketplace channel | GitHub |
+| --- | --- | --- | --- |
+| dev | `X.Y.Z-devN` | `dev` | pre-release |
+| rc | `X.Y.Z-rcN` | `rc` | pre-release |
+| lts | `X.Y.Z` | default (stable) | release |
+
+`bin/release_tooling/VERSION` holds the state that decides which
+presses are accepted and which version each one publishes; its header
+explains the rules. In short: a dev cycle, then at least one release
+candidate, then the lts release. The first press of a cycle, and each
+rc0 and lts press, runs only when its `bin/release_tooling/<button>.safety`
+file reads `ALLOW` in the commit the button is pressed on; every press
+locks all safeties back to `STOP`. A refused press says why and lists
+the presses accepted instead. The tooling's tests run with
+`python -B -m unittest discover -s tests -t .` in `bin/release_tooling`.
+
+Uploading needs a JetBrains Marketplace token in the repository secret
+`PUBLISH_TOKEN`. The very first upload of a plugin must be made by hand
+on the Marketplace website: press with the Marketplace box unticked and
+upload the zip from the GitHub release.
