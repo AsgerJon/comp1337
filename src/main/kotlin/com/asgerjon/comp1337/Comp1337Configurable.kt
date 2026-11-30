@@ -95,21 +95,38 @@ class Comp1337Configurable : Configurable {
             )
         }
       }
-      group("Personal LoRA training data") {
+      group("Your history") {
         row {
           checkBox("Record accepted suggestions")
             .bindSelected(s::recordFeedback)
             .comment(
               "Only suggestions are recorded, never what you type. " +
-                "Accepted and untouched after the keep time: positive. " +
-                "Undone with Undo: negative. Edited or deleted by hand: " +
-                "not recorded. Stored only on this machine, for training " +
-                "a personal LoRA (training is not built yet)."
+                "Accepted and untouched after the keep time: kept. " +
+                "Undone with Undo: recorded as undone. Edited or deleted " +
+                "by hand: not recorded. Stored only on this machine."
             )
         }
         row("Keep time (s):") {
           intTextField(CompletionConfig.KEEP_SECONDS_RANGE)
             .bindIntText(s::keepSeconds)
+        }
+        row {
+          checkBox("Show the model my accepted suggestions")
+            .bindSelected(s::useHistory)
+            .comment(
+              "The newest accepted suggestions go in front of every " +
+                "prompt as files of a repository, so completions lean " +
+                "toward how you write. Cached by llama-server: it costs " +
+                "a few seconds at startup on a GPU, little per keystroke."
+            )
+        }
+        row("History (characters):") {
+          intTextField(CompletionConfig.HISTORY_CHARS_RANGE)
+            .bindIntText(s::historyChars)
+            .comment(
+              "Capped to what fits the managed model's context. Without " +
+                "a GPU, keep this small: a long prompt slows every answer."
+            )
         }
         row {
           val feedback = service<LocalModelService>().feedback
@@ -120,7 +137,7 @@ class Comp1337Configurable : Configurable {
             e.reason
           }
           val status = label(counts).component
-          button("Delete training data") {
+          button("Delete history") {
             feedback.forget()
             status.text = "0 accepted, 0 undone"
           }

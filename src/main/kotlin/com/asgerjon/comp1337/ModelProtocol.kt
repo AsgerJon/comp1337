@@ -20,20 +20,23 @@ object ModelProtocol {
   }
 
   /**
-   * JSON request body for [prompt]. llama-server also gets half the
-   * request timeout as `t_max_predict_ms`: once generation has run that
-   * long and finished a line, it stops and returns what it has, so a
-   * slow answer still yields the current line instead of a timeout.
-   * Other servers have no such limit; there the timeout simply applies.
+   * JSON request body for [prompt]. The history library goes in as files
+   * of a repository, the format Qwen2.5-Coder was trained on: llama-server
+   * builds that prompt itself from `input_extra`, and for the openai
+   * backend it is written out for the Qwen template. Other templates
+   * have no such format and are sent without it.
+   *
+   * llama-server also gets half the request timeout as
+   * `t_max_predict_ms`: once generation has run that long and finished a
+   * line, it stops and returns what it has, so a slow answer still yields
+   * the current line instead of a timeout. Other servers have no such
+   * limit; there the timeout simply applies.
    */
   fun body(prompt: Prompt, config: CompletionConfig): JsonObject =
     when (config.backend) {
       Backend.OPENAI -> JsonObject().apply {
         addProperty("model", config.model)
-        addProperty(
-          "prompt",
-          config.fimTemplate.prompt(prompt.prefix, prompt.suffix),
-        )
+        addProperty("prompt", openaiPrompt(prompt, config.fimTemplate))
         addProperty("max_tokens", config.maxTokens)
         addProperty("temperature", 0.0)
         addProperty("stream", false)
@@ -42,6 +45,9 @@ object ModelProtocol {
       Backend.LLAMACPP -> JsonObject().apply {
         addProperty("input_prefix", prompt.prefix)
         addProperty("input_suffix", prompt.suffix)
+        if (prompt.history.isNotEmpty()) {
+          add("input_extra", extraFiles(prompt.history))
+        }
         addProperty("n_predict", config.maxTokens)
         addProperty("t_max_predict_ms", config.timeoutMs / 2)
         addProperty("temperature", 0.0)
@@ -49,6 +55,31 @@ object ModelProtocol {
         add("stop", stops(listOf(PARAGRAPH_STOP)))
       }
     }
+
+  /** The raw prompt for [template], with history where it has a form. */
+  fun openaiPrompt(prompt: Prompt, template: FimTemplate): String {
+    val fim = template.prompt(prompt.prefix, prompt.suffix)
+    if (template != FimTemplate.QWEN || prompt.history.isEmpty()) return fim
+    val files = StringBuilder("<|repo_name|>history")
+    for (file in prompt.history) {
+      files.append("\n<|file_sep|>${file.name}\n${file.text}")
+    }
+    files.append("\n<|file_sep|>current\n$fim")
+    return files.toString()
+  }
+
+  private fun extraFiles(history: List<HistoryFile>): JsonArray {
+    val files = JsonArray()
+    for (file in history) {
+      files.add(
+        JsonObject().apply {
+          addProperty("filename", file.name)
+          addProperty("text", file.text)
+        }
+      )
+    }
+    return files
+  }
 
   /**
    * Extracts the generated text from a successful response body, and

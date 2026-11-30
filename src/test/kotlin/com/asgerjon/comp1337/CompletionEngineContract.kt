@@ -42,8 +42,15 @@ abstract class CompletionEngineContract {
     board.listen { shown += "${it.kind.label}: ${it.detail}" }
   }
 
+  private var library = listOf(HistoryFile("kept_1.py", "x = 1"))
+  private val historyAsks = mutableListOf<CompletionConfig>()
+
   private val engine = CompletionEngine(
     model,
+    { config ->
+      historyAsks += config
+      library
+    },
     HealthTracker(2),
     { notices += it },
     {
@@ -136,6 +143,8 @@ abstract class CompletionEngineContract {
     assertEquals("foo", suggest { maxTokens = 5 })
     val call = model.calls.single()
     assertEquals("pre", call.prompt.prefix)
+    assertEquals(listOf("kept_1.py"), call.prompt.history.map { it.name })
+    assertEquals(5, historyAsks.single().maxTokens)
     assertEquals(")\nnext", call.prompt.suffix)
     assertEquals(listOf("foo)  "), scoped)
     assertEquals(
@@ -149,6 +158,35 @@ abstract class CompletionEngineContract {
     assertSame(reads.single(), call.config)
     assertEquals(5, call.config.maxTokens)
     assertTrue(notices.isEmpty())
+  }
+
+  @Test
+  fun historyCanBeLeftOut() {
+    model.answer = { "x" }
+    suggest { useHistory = false }
+    assertTrue(model.calls.single().prompt.history.isEmpty())
+    assertTrue(historyAsks.isEmpty())
+  }
+
+  @Test
+  fun aBrokenHistoryIsAnnounced() {
+    library = listOf()
+    model.answer = { "x" }
+    val broken = Comp1337Exception("bad history", null, Fix.DELETE_FEEDBACK)
+    val engineWithBrokenHistory = CompletionEngine(
+      model,
+      { throw broken },
+      HealthTracker(2),
+      { notices += it },
+      {},
+      board,
+    ) { now }
+    val text = runBlocking {
+      engineWithBrokenHistory.suggest(settings {}, true, { window }) { it }
+    }
+    assertEquals("", text)
+    assertSame(Fix.DELETE_FEEDBACK, notices.single().fix)
+    assertTrue(model.calls.isEmpty())
   }
 
   @Test
@@ -322,6 +360,7 @@ abstract class CompletionEngineContract {
     val used = model.warmPrompts.single()
     assertEquals("class A:\n    ", used.prefix)
     assertEquals("\n", used.suffix)
+    assertEquals(listOf("kept_1.py"), used.history.map { it.name })
   }
 
   @Test
@@ -337,6 +376,7 @@ abstract class CompletionEngineContract {
     val used = model.warmPrompts.single()
     assertEquals("def warmup(", used.prefix)
     assertEquals("):\n  pass\n", used.suffix)
+    assertEquals(listOf("x = 1"), used.history.map { it.text })
   }
 
   @Test

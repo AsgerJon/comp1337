@@ -28,6 +28,12 @@
       parser cuts them where that function ends.
     </p>
     <p>
+      <b>Learns from what you accept</b>: suggestions you keep are shown
+      to the model in front of every prompt, so completions lean toward
+      how you write. No training, nothing leaves your machine, one click
+      deletes it.
+    </p>
+    <p>
       A status bar indicator shows whether it is ready, thinking,
       downloading or failing, and why.
     </p>

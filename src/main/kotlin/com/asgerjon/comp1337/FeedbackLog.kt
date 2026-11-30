@@ -28,6 +28,16 @@ class FeedbackLog(
   @Synchronized
   fun entries(): List<FeedbackEntry> = loaded().toList()
 
+  /** The accepted examples, oldest first. */
+  @Synchronized
+  fun accepted(): List<FeedbackEntry> {
+    val found = mutableListOf<FeedbackEntry>()
+    for (entry in loaded()) {
+      if (entry.label == FeedbackLabel.ACCEPTED) found.add(entry)
+    }
+    return found
+  }
+
   /** How many examples carry [label]. */
   @Synchronized
   fun count(label: FeedbackLabel): Int {

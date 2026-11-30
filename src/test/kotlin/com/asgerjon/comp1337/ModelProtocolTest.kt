@@ -9,7 +9,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class ModelProtocolTest {
-  private val plain = Prompt("P", "S")
+  private val plain = Prompt("P", "S", listOf())
+  private val withHistory = Prompt(
+    "P",
+    "S",
+    listOf(HistoryFile("kept_1.kt", "E1"), HistoryFile("kept_2", "E2")),
+  )
 
   private fun stops(body: JsonObject): List<String> =
     body.getAsJsonArray("stop").map { it.asString }
@@ -84,6 +89,50 @@ class ModelProtocolTest {
     assertEquals(0.0, body.get("temperature").asDouble)
     assertEquals(true, body.get("cache_prompt").asBoolean)
     assertEquals(listOf("\n\n\n"), stops(body))
+  }
+
+  @Test
+  fun qwenPromptsShowHistoryAsRepositoryFiles() {
+    assertEquals(
+      "<|repo_name|>history\n" +
+        "<|file_sep|>kept_1.kt\nE1\n" +
+        "<|file_sep|>kept_2\nE2\n" +
+        "<|file_sep|>current\n" +
+        "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
+      ModelProtocol.openaiPrompt(withHistory, FimTemplate.QWEN),
+    )
+    val body = ModelProtocol.body(withHistory, config { mode = "external" })
+    assertEquals(
+      ModelProtocol.openaiPrompt(withHistory, FimTemplate.QWEN),
+      body.get("prompt").asString,
+    )
+  }
+
+  @Test
+  fun otherTemplatesAndEmptyHistoryGetBarePrompts() {
+    assertEquals(
+      "<|fim_prefix|>P<|fim_suffix|>S<|fim_middle|>",
+      ModelProtocol.openaiPrompt(plain, FimTemplate.QWEN),
+    )
+    for (t in FimTemplate.entries.filter { it != FimTemplate.QWEN }) {
+      assertEquals(
+        t.prompt("P", "S"),
+        ModelProtocol.openaiPrompt(withHistory, t),
+      )
+    }
+  }
+
+  @Test
+  fun llamacppSendsHistoryAsExtraFiles() {
+    val c = config { backend = "llamacpp" }
+    val body = ModelProtocol.body(withHistory, c)
+    val extra = body.getAsJsonArray("input_extra").map { it.asJsonObject }
+    assertEquals(
+      listOf("kept_1.kt", "kept_2"),
+      extra.map { it.get("filename").asString },
+    )
+    assertEquals(listOf("E1", "E2"), extra.map { it.get("text").asString })
+    assertEquals(setOf("filename", "text"), extra[0].keySet())
   }
 
   @Test

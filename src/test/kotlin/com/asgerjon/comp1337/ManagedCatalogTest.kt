@@ -81,7 +81,7 @@ class ManagedCatalogTest {
     assertEquals(
       listOf(
         "Qwen2.5-Coder 0.5B, 0.5 GB (fine on CPU)",
-        "Qwen2.5-Coder 1.5B, 1.6 GB (default, about 2 GB VRAM)",
+        "Qwen2.5-Coder 1.5B, 1.6 GB (default, about 3 GB VRAM)",
         "Qwen2.5-Coder 7B, 8.1 GB (needs about 10 GB VRAM)",
       ),
       ManagedModel.entries.map { it.label },
@@ -92,6 +92,14 @@ class ManagedCatalogTest {
       "Unknown managed model '3b'; expected one of " +
         "[qwen2.5-coder-0.5b, qwen2.5-coder-1.5b, qwen2.5-coder-7b]",
       e.reason,
+    )
+  }
+
+  @Test
+  fun managedModelsHaveTheirContexts() {
+    assertEquals(
+      listOf(32_768, 32_768, 16_384),
+      ManagedModel.entries.map { it.contextTokens },
     )
   }
 
@@ -201,17 +209,16 @@ class ManagedCatalogTest {
     val install = Installation(Path.of("/opt/ls"), Path.of("/m/q.gguf"))
     val common = listOf(
       "/opt/ls", "-m", "/m/q.gguf", "--host", "127.0.0.1", "--port", "4242",
-      "-c", "8192", "-np", "1",
+      "-c", "32768", "-np", "1",
     )
     val tail = listOf("-b", "1024", "-ub", "1024", "--cache-reuse", "256")
     assertEquals(
       common + listOf("-ngl", "999") + tail,
-      ServerCommand.argv(install, 4242, true),
+      ServerCommand.argv(install, 4242, true, 32_768),
     )
     assertEquals(
       common + listOf("-ngl", "0") + tail,
-      ServerCommand.argv(install, 4242, false),
+      ServerCommand.argv(install, 4242, false, 32_768),
     )
-    assertEquals(8192, ServerCommand.CONTEXT)
   }
 }

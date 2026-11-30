@@ -18,6 +18,8 @@ class CompletionConfigTest {
     assertTrue(c.useGpu)
     assertTrue(c.recordFeedback)
     assertEquals(30, c.keepSeconds)
+    assertTrue(c.useHistory)
+    assertEquals(60_000, c.historyChars)
     assertSame(Backend.OPENAI, c.backend)
     assertEquals("http://127.0.0.1:1234/v1", c.endpoint)
     assertEquals("qwen2.5-coder-1.5b", c.model)
@@ -37,6 +39,7 @@ class CompletionConfigTest {
       managedModel = "qwen2.5-coder-7b"
       useGpu = false
       recordFeedback = false
+      useHistory = false
       backend = "llamacpp"
       fimTemplate = "codestral"
     }
@@ -45,8 +48,29 @@ class CompletionConfigTest {
     assertSame(ManagedModel.QWEN_7B, c.managedModel)
     assertFalse(c.useGpu)
     assertFalse(c.recordFeedback)
+    assertFalse(c.useHistory)
     assertSame(Backend.LLAMACPP, c.backend)
     assertSame(FimTemplate.CODESTRAL, c.fimTemplate)
+  }
+
+  @Test
+  fun theHistoryBudgetFitsTheManagedContext() {
+    assertEquals(60_000, config {}.historyBudget)
+    assertEquals(86_016, config { historyChars = 300_000 }.historyBudget)
+    assertEquals(
+      36_864,
+      config {
+        historyChars = 300_000
+        managedModel = "qwen2.5-coder-7b"
+      }.historyBudget,
+    )
+    assertEquals(
+      300_000,
+      config {
+        mode = "external"
+        historyChars = 300_000
+      }.historyBudget,
+    )
   }
 
   @Test
@@ -104,6 +128,8 @@ class CompletionConfigTest {
     assertEquals(100..60_000, CompletionConfig.TIMEOUT_MS_RANGE)
     assertEquals(0..2_000, CompletionConfig.DEBOUNCE_MS_RANGE)
     assertEquals(1..600, CompletionConfig.KEEP_SECONDS_RANGE)
+    assertEquals(1_000..300_000, CompletionConfig.HISTORY_CHARS_RANGE)
+    assertEquals(4_096, CompletionConfig.HISTORY_RESERVE_TOKENS)
   }
 
   private class IntField(
@@ -143,6 +169,12 @@ class CompletionConfigTest {
       CompletionConfig.KEEP_SECONDS_RANGE,
       { s, v -> s.keepSeconds = v },
       { it.keepSeconds },
+    ),
+    IntField(
+      "History (chars)",
+      CompletionConfig.HISTORY_CHARS_RANGE,
+      { s, v -> s.historyChars = v },
+      { it.historyChars },
     ),
     IntField(
       "Debounce (ms)",

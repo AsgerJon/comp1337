@@ -63,6 +63,7 @@ class FeedbackLogTest {
     assertEquals("after", first.after)
     assertSame(FeedbackLabel.UNDONE, again[1].label)
     val fresh = log()
+    assertEquals(listOf("sugg"), fresh.accepted().map { it.suggestion })
     assertEquals(1, fresh.count(FeedbackLabel.ACCEPTED))
     assertEquals(1, fresh.count(FeedbackLabel.UNDONE))
     assertEquals(l.entries().map { it.time }, again.map { it.time })

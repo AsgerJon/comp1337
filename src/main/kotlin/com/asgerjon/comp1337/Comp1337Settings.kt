@@ -18,6 +18,8 @@ class Comp1337Settings : PersistentStateComponent<Comp1337Settings.State> {
     var managedModel: String = ManagedModel.QWEN_1_5B.id
     var useGpu: Boolean = true
     var recordFeedback: Boolean = true
+    var useHistory: Boolean = true
+    var historyChars: Int = 60_000
     var keepSeconds: Int = 30
     var backend: String = Backend.OPENAI.id
     var endpoint: String = "http://127.0.0.1:1234/v1"

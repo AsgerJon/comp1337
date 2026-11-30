@@ -48,6 +48,8 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   private val ledger =
     FeedbackLedger(feedback) { System.currentTimeMillis() }
 
+  private val library = HistoryLibrary()
+
   // Each HttpClient runs its own threads until shut down in dispose.
   private val downloads = HttpClient.newBuilder()
     .followRedirects(HttpClient.Redirect.NORMAL)
@@ -103,6 +105,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   val engine: CompletionEngine = CompletionEngine(
     model,
+    { config -> library.files(feedback.accepted(), config.historyBudget) },
     HealthTracker(TIMEOUT_NOTICE_THRESHOLD),
     ::show,
     { delay(it) },
@@ -206,7 +209,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       .createNotification("comp1337", notice.message, type)
     if (notice.fix == Fix.DELETE_FEEDBACK) {
       notification.addAction(
-        NotificationAction.createSimpleExpiring("Delete training data") {
+        NotificationAction.createSimpleExpiring("Delete history") {
           feedback.forget()
         }
       )

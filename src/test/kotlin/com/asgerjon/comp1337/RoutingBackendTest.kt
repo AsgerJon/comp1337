@@ -11,7 +11,7 @@ class RoutingBackendTest {
   private val warmups = mutableListOf<CompletionConfig>()
   private val resolved = mutableListOf<CompletionConfig>()
   private var warmed = true
-  private val ps = Prompt("P", "S")
+  private val ps = Prompt("P", "S", listOf())
 
   private val client = object : ModelBackend {
     override fun complete(

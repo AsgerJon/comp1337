@@ -73,8 +73,9 @@ intellijPlatform {
           with the reason in its tooltip.</li>
         <li>Suggestions are cut at the end of the function around the
           caret, and lose a line cut off by the token limit.</li>
-        <li>Accepted and undone suggestions are recorded locally as
-          training data for a future personal LoRA.</li>
+        <li>Accepted suggestions are kept locally and shown to the model
+          in front of every prompt; managed models get their full 32k
+          context for it.</li>
         <li>Fix the prompt being split one character before the caret.</li>
         <li>Debounce typing; stale requests are cancelled, not logged.</li>
         <li>Refuse non-loopback endpoints; validate all settings.</li>

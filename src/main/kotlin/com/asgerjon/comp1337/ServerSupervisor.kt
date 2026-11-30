@@ -33,11 +33,14 @@ class ServerSupervisor(
 
   private var failure: Pair<List<String>, String>? = null
 
-  /** A ready server's endpoint for [install], starting one if needed. */
-  fun endpoint(install: Installation, gpu: Boolean): String {
+  /**
+   * A ready server's endpoint for [install] with a [context] of that many
+   * tokens, starting one if needed.
+   */
+  fun endpoint(install: Installation, gpu: Boolean, context: Int): String {
     lock.lockInterruptibly()
     try {
-      return locked(install, gpu)
+      return locked(install, gpu, context)
     } finally {
       lock.unlock()
     }
@@ -71,11 +74,16 @@ class ServerSupervisor(
     run.process.stop()
   }
 
-  private fun locked(install: Installation, gpu: Boolean): String {
+  private fun locked(
+    install: Installation,
+    gpu: Boolean,
+    context: Int,
+  ): String {
     val key = listOf(
       install.executable.toString(),
       install.model.toString(),
       gpu.toString(),
+      context.toString(),
     )
     val failed = failure
     if (failed != null && failed.first == key) {
@@ -100,7 +108,8 @@ class ServerSupervisor(
       StatusKind.STARTING,
       "Loading ${install.model.fileName} on port $port",
     )
-    val process = launcher.start(ServerCommand.argv(install, port, gpu), log)
+    val argv = ServerCommand.argv(install, port, gpu, context)
+    val process = launcher.start(argv, log)
     val fresh = RunningServer(
       key,
       process,

@@ -33,7 +33,11 @@ class ManagedRuntime(
         Fix.INSTALL_MANAGED,
       )
     }
-    val endpoint = supervisor.endpoint(install, config.useGpu)
+    val endpoint = supervisor.endpoint(
+      install,
+      config.useGpu,
+      config.managedModel.contextTokens,
+    )
     val age = ticker.nowMs() - supervisor.readySinceMs()
     val timeout = if (age < GRACE_MS) {
       config.timeoutMs * LENIENCY

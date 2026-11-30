@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
 class ModelClientTest {
   private val server = FakeModelServer()
   private val client = ModelClient(2_000)
-  private val ps = Prompt("P", "S")
-  private val warm = Prompt("def warmup(", "):\n  pass\n")
+  private val ps = Prompt("P", "S", listOf())
+  private val warm = Prompt("def warmup(", "):\n  pass\n", listOf())
 
   @AfterTest
   fun stop() {

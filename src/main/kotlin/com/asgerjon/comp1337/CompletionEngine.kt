@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
  */
 class CompletionEngine(
   private val model: CompletionModel,
+  private val histories: HistorySource,
   private val health: HealthTracker,
   private val notify: (Notice) -> Unit,
   private val sleep: suspend (Long) -> Unit,
@@ -65,10 +66,11 @@ class CompletionEngine(
 
   /**
    * Warms the model if enabled, reporting failures like a request. The
-   * warmup prompt is the window [read] returns, where the user will
-   * start typing, so the GPU kernels and the prompt cache are ready for
-   * it; with no window it is a small stand-in. Returns true only if a
-   * warmup request succeeded in this call.
+   * warmup prompt is the history library plus the window [read] returns,
+   * where the user will start typing, so the GPU kernels and the prompt
+   * cache (above all the library) are ready for it; with no window the
+   * code part is a small stand-in. Returns true only if a warmup request
+   * succeeded in this call.
    */
   suspend fun warmup(
     settings: Comp1337Settings.State,
@@ -82,9 +84,9 @@ class CompletionEngine(
       }
       val window = read(config)
       val prompt = if (window == null) {
-        STAND_IN
+        prompt(STAND_IN_PREFIX, STAND_IN_SUFFIX, config)
       } else {
-        Prompt(window.prefix, window.suffix)
+        prompt(window.prefix, window.suffix, config)
       }
       if (!model.warmupOnce(prompt, config)) return false
       health.success()?.let(notify)
@@ -102,7 +104,8 @@ class CompletionEngine(
     window: CaretWindow,
     scope: suspend (String) -> String,
   ): String? {
-    val raw = model.complete(Prompt(window.prefix, window.suffix), config)
+    val request = prompt(window.prefix, window.suffix, config)
+    val raw = model.complete(request, config)
     if (raw == null) {
       health.timeout(config.timeoutMs)?.let(notify)
       status.show(
@@ -118,6 +121,19 @@ class CompletionEngine(
       raw.text
     }
     return CompletionCleaner.clean(scope(whole), window.suffix)
+  }
+
+  private fun prompt(
+    prefix: String,
+    suffix: String,
+    config: CompletionConfig,
+  ): Prompt {
+    val history = if (config.useHistory) {
+      histories.files(config)
+    } else {
+      listOf()
+    }
+    return Prompt(prefix, suffix, history)
   }
 
   private fun failed(e: Comp1337Exception) {
@@ -137,4 +153,5 @@ class CompletionEngine(
 }
 
 /** The warmup prompt when no editor gives a better one. */
-private val STAND_IN = Prompt("def warmup(", "):\n  pass\n")
+private const val STAND_IN_PREFIX = "def warmup("
+private const val STAND_IN_SUFFIX = "):\n  pass\n"

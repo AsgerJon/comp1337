@@ -14,6 +14,8 @@ data class CompletionConfig(
   val managedModel: ManagedModel,
   val useGpu: Boolean,
   val recordFeedback: Boolean,
+  val useHistory: Boolean,
+  val historyChars: Int,
   val keepSeconds: Int,
   val backend: Backend,
   val endpoint: String,
@@ -25,6 +27,19 @@ data class CompletionConfig(
   val timeoutMs: Int,
   val debounceMs: Int,
 ) {
+  /**
+   * Characters of history that fit in front of the prompt: the setting,
+   * capped in managed mode so the library leaves the model's context
+   * [HISTORY_RESERVE_TOKENS] for the code around the caret and the
+   * answer, at a conservative 3 characters per token.
+   */
+  val historyBudget: Int
+    get() {
+      if (mode != ServerMode.MANAGED) return historyChars
+      val room = (managedModel.contextTokens - HISTORY_RESERVE_TOKENS) * 3
+      return minOf(historyChars, room)
+    }
+
   /** The model that answers: the managed id, or the external model id. */
   val modelName: String
     get() = if (mode == ServerMode.MANAGED) managedModel.id else model
@@ -49,6 +64,10 @@ data class CompletionConfig(
     val TIMEOUT_MS_RANGE: IntRange = 100..60_000
     val DEBOUNCE_MS_RANGE: IntRange = 0..2_000
     val KEEP_SECONDS_RANGE: IntRange = 1..600
+    val HISTORY_CHARS_RANGE: IntRange = 1_000..300_000
+
+    /** Context tokens kept free of history in managed mode. */
+    const val HISTORY_RESERVE_TOKENS: Int = 4_096
 
     private const val DIGITS = "0123456789"
 
@@ -73,6 +92,9 @@ data class CompletionConfig(
         managedModel = ManagedModel.fromId(s.managedModel),
         useGpu = s.useGpu,
         recordFeedback = s.recordFeedback,
+        useHistory = s.useHistory,
+        historyChars =
+          inRange("History (chars)", s.historyChars, HISTORY_CHARS_RANGE),
         keepSeconds =
           inRange("Keep time (s)", s.keepSeconds, KEEP_SECONDS_RANGE),
         backend = backend,

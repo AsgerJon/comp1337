@@ -98,7 +98,7 @@ class ManagedRuntimeTest {
     assertSame(Fix.INSTALL_MANAGED, e.fix)
     assertEquals(
       "Managed mode needs llama-server and Qwen2.5-Coder 1.5B, 1.6 GB " +
-        "(default, about 2 GB VRAM): 1 MB to download from github.com " +
+        "(default, about 3 GB VRAM): 1 MB to download from github.com " +
         "and huggingface.co",
       e.reason,
     )
@@ -136,7 +136,10 @@ class ManagedRuntimeTest {
     assertEquals("http://127.0.0.1:6000", first.endpoint)
     assertSame(Backend.LLAMACPP, first.backend)
     assertEquals(1_200, first.timeoutMs)
-    assertEquals(ServerCommand.argv(i, 6000, false), launches.single())
+    assertEquals(
+      ServerCommand.argv(i, 6000, false, 32_768),
+      launches.single(),
+    )
     now = 1_000 + ManagedRuntime.GRACE_MS - 1
     assertEquals(1_200, r.resolve(c).timeoutMs)
     now = 1_000 + ManagedRuntime.GRACE_MS

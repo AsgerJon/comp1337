@@ -62,25 +62,42 @@ are accepted; other host names are refused without a DNS lookup.
 
 Use a base (non-instruct) model for true FIM.
 
-## Training data for a personal LoRA
+## Your history in every prompt
 
-comp1337 collects training data for a LoRA that learns what you will
-likely type. Only suggestions are recorded, never what you type
-yourself:
+comp1337 shows the model the suggestions you accepted, so completions
+lean toward how you write code. No training: the history is part of
+the prompt, and llama-server caches it.
+
+**What is recorded.** Only suggestions, never what you type yourself:
 
 - **Accepted**, and still exactly as inserted when the keep time
-  (30 s by default) ends: a positive example.
-- **Undone** with Undo: a negative example, recorded the moment the
-  Undo removes or changes it.
-- **Edited or deleted by hand** within the keep time: not recorded,
-  since part of it probably helped and part did not.
+  (30 s by default) ends: kept, and shown to the model.
+- **Undone** with Undo: recorded as undone, never shown to the model (a
+  code model imitates what it sees, so showing it would backfire).
+- **Edited or deleted by hand** within the keep time: not recorded.
 
-Each example is one JSON line in `training-data.jsonl` in the IDE system
+Each entry is one JSON line in `training-data.jsonl` in the IDE system
 folder, under `comp1337/`: the time, file, model, up to 1500 characters
 before the suggestion, the suggestion, and up to 500 after it. Nothing
-leaves the machine. Settings | Tools | comp1337 shows the counts and has
-a **Delete training data** button. Training the LoRA itself is not built
-yet.
+leaves the machine.
+
+**How it is shown.** The accepted suggestions, each with up to 300
+characters before and 100 after, go in front of every prompt as files of
+a repository, the format Qwen2.5-Coder was trained on (llama-server's
+`input_extra` in managed mode; written into the prompt for the `qwen`
+template in external mode). Oldest first, so a new accept is appended
+and only that one file costs processing; everything before it stays in
+llama-server's prompt cache. When the library outgrows its budget it is
+reset to the newest history that fills three quarters of it, so the one
+full re-read this costs is rare. The startup warmup builds the cache.
+
+Managed mode gives the 0.5B and 1.5B models their full 32k-token context
+(16k for 7B), and the history budget (60,000 characters by default) is
+capped to what fits. Without a GPU, keep the budget small: a long
+prompt slows every answer on a CPU.
+
+Settings | Tools | comp1337 shows the counts and has a **Delete
+history** button.
 
 ## How completions work
 
@@ -129,8 +146,10 @@ yet.
 | Mode | `managed` | `managed`, `external` | who runs the server |
 | Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
 | Use the GPU | true | | managed only; `-ngl 999` or `0` |
-| Record accepted suggestions | true | | training data for the LoRA |
+| Record accepted suggestions | true | | build the history |
 | Keep time (s) | 30 | 1 to 600 | wait before judging an accept |
+| Show the model my accepted suggestions | true | | history in prompts |
+| History (characters) | 60000 | 1000 to 300000 | capped to the context |
 | Backend | `openai` | `openai`, `llamacpp` | external only |
 | Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
 | Model | `qwen2.5-coder-1.5b` | required for `openai` | external only |
