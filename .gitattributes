@@ -1,0 +1,5 @@
+# LF in every checkout, Windows included, so multi-line strings in the
+# tests mean the same everywhere; batch files stay byte-for-byte CRLF.
+* text=auto eol=lf
+*.bat -text
+*.jar binary
