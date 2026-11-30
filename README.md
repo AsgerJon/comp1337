@@ -244,11 +244,12 @@ the compile target.
 ./gradlew verifyPlugin   # Plugin Verifier against supported IDEs
 ```
 
-CI (GitHub Actions): `build.yml` runs `check`, `buildPlugin` and
-`verifyPlugin` on Linux. `platforms.yml` runs the unit tests and the
-managed smoke test (below) on Windows x64 and on macOS for both Apple
-silicon and Intel, which the build machine cannot cover; failed tests
-show as annotations on the run.
+CI (GitHub Actions, started by hand only: Actions, pick the workflow,
+Run workflow, pick the branch): `build.yml` runs `check`, `buildPlugin`
+and `verifyPlugin` on Linux. `platforms.yml` runs the unit tests and
+the managed smoke test (below) on Windows x64 and on macOS for both
+Apple silicon and Intel, which the build machine cannot cover; failed
+tests show as annotations on the run.
 
 `check` fails unless both gates pass:
 

@@ -6,10 +6,8 @@ name: platforms
 # llama-server and the 0.5B model (about 600 MB), starts the server with
 # the default settings and asks it for a completion.
 
+# Manual only: Actions | platforms | Run workflow.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
