@@ -1,0 +1,169 @@
+name: release
+
+# The release pipeline shared by the nine release buttons (micro-dev.yml
+# through major-lts.yml), each of which calls it with its own name. It
+# never runs on its own: a button is pressed by hand from Actions, on
+# 'main' alone. The release state machine in
+# 'bin/release_tooling/release_state.py' decides every press from
+# 'bin/release_tooling/VERSION'; see the comments there for which button
+# runs when, and which presses need their '.safety' file armed to
+# 'ALLOW' in the commit the button is pressed on.
+#
+# Jobs, in order:
+#   safety     refuse a press on another branch, decide the press, lock
+#              every safety back to 'STOP' and push the lock, test the
+#              release tooling, then fail or let the tests start.
+#   linux      'check', 'buildPlugin' and 'verifyPlugin' (build.yml).
+#   platforms  unit and managed smoke tests on Windows and both Macs
+#              (platforms.yml).
+#   publish    stamp the version, build the plugin, upload it to the
+#              JetBrains Marketplace (unless told not to), record the
+#              press in VERSION, and cut a GitHub release with the zip.
+#
+# Marketplace channels: dev versions go to the 'dev' channel, release
+# candidates to 'rc', and lts versions to the default (stable) channel.
+# The very first upload of a plugin must be made by hand on the
+# Marketplace website, so a press can leave the Marketplace out: the
+# zip is then only attached to the GitHub release.
+
+on:
+  workflow_call:
+    inputs:
+      button:
+        description: The button pressed, as micro-dev or major-lts.
+        required: true
+        type: string
+      marketplace:
+        description: Upload the plugin to the JetBrains Marketplace.
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  safety:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # push the locked safeties
+    steps:
+      # The default checkout is the commit the button was pressed on, so
+      # the state of VERSION and of the safety at that moment decides.
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Decide and lock
+        run: >-
+          python bin/release_tooling/safety_check.py
+          ${{ inputs.button }} SAFETY_VERDICT
+      - name: Push the lock
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bin/release_tooling/*.safety
+          MESSAGE="${{ inputs.button }}: safeties locked"
+          git diff --cached --quiet || git commit -m \
+            "$MESSAGE, verdict ${SAFETY_VERDICT}"
+          git push origin HEAD:${{ github.ref }}
+      - name: Test the release tooling
+        working-directory: bin/release_tooling
+        run: python -B -m unittest discover -s tests -t .
+      - name: Enforce the verdict
+        run: |
+          echo "$SAFETY_VERDICT_MESSAGE"
+          if [ "$SAFETY_VERDICT" != "ALLOW" ]; then
+            echo "::error::$SAFETY_VERDICT_MESSAGE"
+            exit 1
+          fi
+
+  linux:
+    needs: safety
+    uses: ./.github/workflows/build.yml
+
+  platforms:
+    needs: safety
+    uses: ./.github/workflows/platforms.yml
+
+  publish:
+    needs: [linux, platforms]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # push the version changes and cut the release
+    steps:
+      # The branch tip rather than the commit the button was pressed on:
+      # the version commit below has to sit on top of the lock commit the
+      # 'safety' job pushed.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Compute the version this press publishes and expose it as
+      # VERSION_INFO, then write it into build.gradle.kts.
+      - name: Resolve the version
+        run: >-
+          python bin/release_tooling/version_get.py
+          ${{ inputs.button }} VERSION_INFO
+      - name: Stamp the version into build.gradle.kts
+        run: python bin/release_tooling/version_stamp.py VERSION_INFO
+
+      - name: Build the plugin
+        run: ./gradlew buildPlugin --console=plain
+
+      - name: Publish to the JetBrains Marketplace
+        if: inputs.marketplace
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          BUTTON: ${{ inputs.button }}
+        run: |
+          if [ -z "$PUBLISH_TOKEN" ]; then
+            echo "::error::The repository has no PUBLISH_TOKEN secret." \
+              "Add a Marketplace token under Settings, Secrets and" \
+              "variables, Actions, or press again with the Marketplace" \
+              "box unticked."
+            exit 1
+          fi
+          case "${BUTTON#*-}" in
+            dev) CHANNEL=dev ;;
+            rc) CHANNEL=rc ;;
+            lts) CHANNEL=default ;;
+            *) echo "::error::Unknown button '$BUTTON'"; exit 1 ;;
+          esac
+          ./gradlew publishPlugin -Pchannel="$CHANNEL" --console=plain
+      - name: Note a press without the Marketplace
+        if: ${{ !inputs.marketplace }}
+        run: >-
+          echo "::warning::${VERSION_INFO} was not uploaded to the
+          JetBrains Marketplace; its zip is on the GitHub release."
+
+      # Only reached if the steps above succeeded: advance the counters
+      # in VERSION, then commit VERSION and the stamped build file.
+      - name: Bump the version counters
+        run: python bin/release_tooling/version_bump.py ${{ inputs.button }}
+      - name: Commit the version changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bin/release_tooling/VERSION build.gradle.kts
+          git commit -m "${{ inputs.button }} ${VERSION_INFO}"
+          git push origin HEAD:${{ github.ref }}
+
+      - name: GitHub release
+        uses: ncipollo/release-action@v1.21.0
+        with:
+          tag: ${{ env.VERSION_INFO }}
+          name: ${{ env.VERSION_INFO }}
+          commit: ${{ github.ref_name }}
+          prerelease: ${{ !endsWith(inputs.button, '-lts') }}
+          generateReleaseNotes: true
+          artifacts: build/distributions/comp1337-*.zip

@@ -1,0 +1,26 @@
+name: micro-rc
+
+# Micro release candidate: one of the nine release buttons.
+# Publishes the next release candidate of the next patch release, X.Y.(Z+1),
+# as -rcN: to the Marketplace 'rc' channel and as a GitHub pre-release.
+# Manual only, from 'main' alone; release.yml holds the pipeline and
+# bin/release_tooling/VERSION explains when this button may run.
+on:
+  workflow_dispatch:
+    inputs:
+      marketplace:
+        description: >-
+          Upload to the JetBrains Marketplace. Untick it for the very
+          first release, which must be uploaded by hand.
+        type: boolean
+        default: true
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      button: micro-rc
+      marketplace: ${{ inputs.marketplace }}
+    secrets: inherit
+    permissions:
+      contents: write

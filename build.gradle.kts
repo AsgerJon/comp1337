@@ -110,6 +110,10 @@ intellijPlatform {
   }
   publishing {
     token = providers.environmentVariable("PUBLISH_TOKEN")
+    // The release buttons pass -Pchannel=dev, rc or default.
+    channels = providers.gradleProperty("channel")
+      .map { listOf(it) }
+      .orElse(listOf("default"))
   }
 }
 

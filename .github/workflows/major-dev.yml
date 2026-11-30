@@ -1,0 +1,26 @@
+name: major-dev
+
+# Major dev: one of the nine release buttons.
+# Publishes the next dev version of the next major release, (X+1).0.0, as
+# -devN: to the Marketplace 'dev' channel and as a GitHub pre-release. Manual
+# only, from 'main' alone; release.yml holds the pipeline and
+# bin/release_tooling/VERSION explains when this button may run.
+on:
+  workflow_dispatch:
+    inputs:
+      marketplace:
+        description: >-
+          Upload to the JetBrains Marketplace. Untick it for the very
+          first release, which must be uploaded by hand.
+        type: boolean
+        default: true
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    with:
+      button: major-dev
+      marketplace: ${{ inputs.marketplace }}
+    secrets: inherit
+    permissions:
+      contents: write
