@@ -314,6 +314,3 @@ Reports land in `build/reports/jacoco` and `build/reports/pitest`.
 `./gradlew signPlugin publishPlugin` reads `CERTIFICATE_CHAIN`,
 `PRIVATE_KEY`, `PRIVATE_KEY_PASSWORD` and `PUBLISH_TOKEN` from the
 environment.
-
-The name: Mayday, from the French *venez m'aider* ("come help me"), for
-when cloud Copilot is too slow.
