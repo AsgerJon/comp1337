@@ -65,6 +65,7 @@ class ModelProtocolTest {
         "input_prefix",
         "input_suffix",
         "n_predict",
+        "t_max_predict_ms",
         "temperature",
         "cache_prompt",
         "stop",
@@ -74,6 +75,12 @@ class ModelProtocolTest {
     assertEquals("P", body.get("input_prefix").asString)
     assertEquals("S", body.get("input_suffix").asString)
     assertEquals(9, body.get("n_predict").asInt)
+    assertEquals(750, body.get("t_max_predict_ms").asInt)
+    val odd = ModelProtocol.body(plain, config {
+      backend = "llamacpp"
+      timeoutMs = 1001
+    })
+    assertEquals(500, odd.get("t_max_predict_ms").asInt)
     assertEquals(0.0, body.get("temperature").asDouble)
     assertEquals(true, body.get("cache_prompt").asBoolean)
     assertEquals(listOf("\n\n\n"), stops(body))

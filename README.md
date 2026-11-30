@@ -92,6 +92,10 @@ yet.
 - Typing triggers a request after a short debounce; the explicit
   "show inline completion" action triggers one immediately. Every newer
   keystroke cancels the request in flight, which aborts the HTTP exchange.
+- llama-server gets half the request timeout as `t_max_predict_ms`:
+  once it has generated that long and finished a line, it stops and
+  returns what it has, so a slow answer still gives you the current
+  line instead of a timeout. External servers have no such limit.
 - The answer is pruned before display:
   - if the server stopped at the token limit, the unfinished last line
     is dropped;

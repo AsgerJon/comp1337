@@ -19,7 +19,13 @@ object ModelProtocol {
     Backend.LLAMACPP -> "/infill"
   }
 
-  /** JSON request body for [prompt]. */
+  /**
+   * JSON request body for [prompt]. llama-server also gets half the
+   * request timeout as `t_max_predict_ms`: once generation has run that
+   * long and finished a line, it stops and returns what it has, so a
+   * slow answer still yields the current line instead of a timeout.
+   * Other servers have no such limit; there the timeout simply applies.
+   */
   fun body(prompt: Prompt, config: CompletionConfig): JsonObject =
     when (config.backend) {
       Backend.OPENAI -> JsonObject().apply {
@@ -37,6 +43,7 @@ object ModelProtocol {
         addProperty("input_prefix", prompt.prefix)
         addProperty("input_suffix", prompt.suffix)
         addProperty("n_predict", config.maxTokens)
+        addProperty("t_max_predict_ms", config.timeoutMs / 2)
         addProperty("temperature", 0.0)
         addProperty("cache_prompt", true)
         add("stop", stops(listOf(PARAGRAPH_STOP)))
