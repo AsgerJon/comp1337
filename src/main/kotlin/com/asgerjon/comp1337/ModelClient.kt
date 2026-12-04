@@ -61,6 +61,14 @@ class ModelClient(private val warmupTimeoutMs: Int) :
     return true
   }
 
+  /**
+   * Lets the next [warmupOnce] send a request again, as is right after
+   * the server was restarted or the settings changed.
+   */
+  fun rearm() {
+    warmedUp.set(false)
+  }
+
   private fun request(
     prompt: Prompt,
     config: CompletionConfig,

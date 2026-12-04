@@ -1,23 +1,27 @@
 package com.asgerjon.comp1337
 
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 
 /**
  * The user's history: one JSON line per accepted or undone suggestion
- * in [path], with the code around it. It stays on this machine.
+ * in [path], with the code around it. It stays on this machine unless
+ * the user exports it.
  *
  * The file is read once, on first use; afterwards this object is the
  * only writer. A line that is not an entry raises with
  * [Fix.DELETE_FEEDBACK] instead of being skipped. Older versions kept
  * the history in [legacy]; the first read moves that file to [path]
  * unless [path] already exists.
+ *
+ * Entries have no id: [remove] and [replace] take the very objects that
+ * [entries] returned.
  */
 class FeedbackLog(
   private val path: Path,
@@ -50,6 +54,9 @@ class FeedbackLog(
     return found
   }
 
+  /** Bytes the history file takes on disk. */
+  fun bytes(): Long = path.toFile().length()
+
   /** Appends one example. */
   @Synchronized
   fun record(
@@ -77,6 +84,95 @@ class FeedbackLog(
     }
     known.add(entry)
     return entry
+  }
+
+  /** Deletes [gone] and returns how many of them were in the history. */
+  @Synchronized
+  fun remove(gone: Collection<FeedbackEntry>): Int {
+    val kept = mutableListOf<FeedbackEntry>()
+    var removed = 0
+    for (entry in loaded()) {
+      if (gone.contains(entry)) removed += 1 else kept.add(entry)
+    }
+    if (removed > 0) save(kept)
+    return removed
+  }
+
+  /**
+   * Puts an entry with [label] and these texts in the place of [old],
+   * keeping its time, file and model, and returns it. Raises if [old]
+   * is not in the history any more.
+   */
+  @Synchronized
+  fun replace(
+    old: FeedbackEntry,
+    label: FeedbackLabel,
+    before: String,
+    suggestion: String,
+    after: String,
+  ): FeedbackEntry {
+    val next = loaded().toMutableList()
+    val index = next.indexOf(old)
+    if (index < 0) {
+      throw Comp1337Exception("That entry is no longer in the history")
+    }
+    val fresh = FeedbackEntry(
+      old.time,
+      label,
+      old.file,
+      old.model,
+      before,
+      suggestion,
+      after,
+    )
+    next[index] = fresh
+    save(next)
+    return fresh
+  }
+
+  /**
+   * Writes every entry to [to], in the format of the history file, and
+   * returns how many there were.
+   */
+  @Synchronized
+  fun exportTo(to: Path): Int {
+    val known = loaded()
+    try {
+      Files.writeString(to, text(known), StandardCharsets.UTF_8)
+    } catch (e: IOException) {
+      throw Comp1337Exception("Cannot write $to: $e", e)
+    }
+    return known.size
+  }
+
+  /**
+   * Adds the entries of [from], a file as [exportTo] writes it, after
+   * those already here, as the newest. Entries that are already here
+   * are skipped. Returns how many were added. A line that is not an
+   * entry raises, and then nothing is imported.
+   */
+  @Synchronized
+  fun importFrom(from: Path): Int {
+    val known = loaded()
+    val lines = try {
+      Files.readAllLines(from, StandardCharsets.UTF_8)
+    } catch (e: IOException) {
+      throw Comp1337Exception("Cannot read $from: $e", e)
+    }
+    val seen = HashSet<List<String>>()
+    for (entry in known) seen.add(fields(entry))
+    val next = known.toMutableList()
+    for ((index, line) in lines.withIndex()) {
+      if (line.isBlank()) continue
+      val entry = parse(line) ?: throw Comp1337Exception(
+        "Line ${index + 1} of $from is not a history entry; nothing " +
+          "was imported"
+      )
+      if (seen.add(fields(entry))) next.add(entry)
+    }
+    val added = next.size - known.size
+    if (added > 0) save(next)
+    return added
   }
 
   /** Deletes the history, including a file older versions kept. */
@@ -110,9 +206,36 @@ class FeedbackLog(
     }
     for ((index, line) in lines.withIndex()) {
       if (line.isBlank()) continue
-      read.add(parse(line, index + 1))
+      val entry = parse(line) ?: throw Comp1337Exception(
+        "Line ${index + 1} of $path is not a history entry; delete " +
+          "the history to start over",
+        null,
+        Fix.DELETE_FEEDBACK,
+      )
+      read.add(entry)
     }
     return read
+  }
+
+  /**
+   * Writes [list] as the whole history: to a sibling file first, which
+   * then replaces [path] in one step, so a crash leaves the old history.
+   */
+  private fun save(list: MutableList<FeedbackEntry>) {
+    val partial = path.resolveSibling(path.fileName.toString() + ".partial")
+    try {
+      Files.createDirectories(path.parent)
+      Files.writeString(partial, text(list), StandardCharsets.UTF_8)
+      Files.move(
+        partial,
+        path,
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.ATOMIC_MOVE,
+      )
+    } catch (e: IOException) {
+      throw Comp1337Exception("Cannot write history $path: $e", e)
+    }
+    entries = list
   }
 
   /** Moves the history of an older version to [path] if only it exists. */
@@ -125,51 +248,62 @@ class FeedbackLog(
     }
   }
 
-  private fun parse(line: String, number: Int): FeedbackEntry {
-    val root = try {
-      JsonParser.parseString(line)
-    } catch (e: Exception) {
-      throw corrupt(number)
-    }
-    if (!root.isJsonObject) throw corrupt(number)
-    val o = root.asJsonObject
-    val label = FeedbackLabel.fromId(text(o, "label", number))
-      ?: throw corrupt(number)
-    return FeedbackEntry(
-      text(o, "time", number),
-      label,
-      text(o, "file", number),
-      text(o, "model", number),
-      text(o, "before", number),
-      text(o, "suggestion", number),
-      text(o, "after", number),
-    )
-  }
-
-  private fun text(o: JsonObject, key: String, number: Int): String {
-    val value: JsonElement = o.get(key) ?: throw corrupt(number)
-    if (!value.isJsonPrimitive || !value.asJsonPrimitive.isString) {
-      throw corrupt(number)
-    }
-    return value.asString
-  }
-
-  private fun corrupt(number: Int) = Comp1337Exception(
-    "Line $number of $path is not a history entry; delete the " +
-      "history to start over",
-    null,
-    Fix.DELETE_FEEDBACK,
-  )
-
   private companion object {
-    fun json(entry: FeedbackEntry): String = JsonObject().apply {
-      addProperty("time", entry.time)
-      addProperty("label", entry.label.id)
-      addProperty("file", entry.file)
-      addProperty("model", entry.model)
-      addProperty("before", entry.before)
-      addProperty("suggestion", entry.suggestion)
-      addProperty("after", entry.after)
-    }.toString()
+    /** The fields of a stored entry, in the order of [fields]. */
+    val KEYS = listOf(
+      "time", "label", "file", "model", "before", "suggestion", "after",
+    )
+
+    fun fields(entry: FeedbackEntry): List<String> = listOf(
+      entry.time,
+      entry.label.id,
+      entry.file,
+      entry.model,
+      entry.before,
+      entry.suggestion,
+      entry.after,
+    )
+
+    fun json(entry: FeedbackEntry): String {
+      val line = JsonObject()
+      val values = fields(entry)
+      for ((index, key) in KEYS.withIndex()) {
+        line.addProperty(key, values[index])
+      }
+      return line.toString()
+    }
+
+    fun text(list: List<FeedbackEntry>): String {
+      val text = StringBuilder()
+      for (entry in list) text.append(json(entry)).append('\n')
+      return text.toString()
+    }
+
+    /** The entry [line] holds, or null if it is anything else. */
+    fun parse(line: String): FeedbackEntry? {
+      val root = try {
+        JsonParser.parseString(line)
+      } catch (e: Exception) {
+        return null
+      }
+      if (!root.isJsonObject) return null
+      val texts = mutableListOf<String>()
+      for (key in KEYS) {
+        val value = root.asJsonObject.get(key)
+        if (value == null || !value.isJsonPrimitive) return null
+        if (!value.asJsonPrimitive.isString) return null
+        texts.add(value.asString)
+      }
+      val label = FeedbackLabel.fromId(texts[1]) ?: return null
+      return FeedbackEntry(
+        texts[0],
+        label,
+        texts[2],
+        texts[3],
+        texts[4],
+        texts[5],
+        texts[6],
+      )
+    }
   }
 }

@@ -54,7 +54,7 @@ class ManagedSmokeTest {
       managedModel = "qwen2.5-coder-0.5b"
       timeoutMs = 10_000
     }
-    runtime.install(c) { _, _ -> }
+    runtime.install(c.managedModel) { _, _ -> }
     try {
       val backend = RoutingBackend(ModelClient(30_000), runtime) { it }
       val warm = Prompt("def f(", "):\n  pass\n", listOf())

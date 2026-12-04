@@ -16,11 +16,14 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.TextRange
+import com.intellij.util.concurrency.AppExecutorUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -41,8 +44,16 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /** Where downloads, the log and the history live. */
   val root: Path = PathManager.getSystemDir().resolve("comp1337")
 
-  /** What the status bar widget shows. */
+  /** What the status bar widget and the settings page show. */
   val status: StatusBoard = StatusBoard()
+
+  // Pause, resume and retry take turns here, off the UI thread: stopping
+  // llama-server can take seconds.
+  private val control = AppExecutorUtil
+    .createBoundedApplicationPoolExecutor("Comp1337 control", 1)
+
+  @Volatile
+  private var installing: ProgressIndicator? = null
 
   /** Accepted and undone suggestions: the history shown to the model. */
   val feedback: FeedbackLog = FeedbackLog(
@@ -138,7 +149,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     project: Project,
   ) {
     val config = try {
-      CompletionConfig.from(service<Comp1337Settings>().state)
+      CompletionConfig.from(settings())
     } catch (e: Comp1337Exception) {
       show(Notice(e.reason, true, e.fix))
       return
@@ -188,51 +199,173 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     }
   }
 
-  /** Re-arms managed startup after the settings changed. */
-  fun settingsChanged() {
-    supervisor.reset()
+  private fun settings(): Comp1337Settings.State =
+    service<Comp1337Settings>().state
+
+  /** The managed model the settings select, or null if they are off. */
+  fun selected(): ManagedModel? =
+    ManagedModel.entries.firstOrNull { it.id == settings().managedModel }
+
+  /** Whether the user paused comp1337. */
+  fun paused(): Boolean = !settings().enabled
+
+  /**
+   * Pauses at once and until [resume], across restarts: nothing is asked
+   * and the managed llama-server is stopped, which frees its memory.
+   */
+  fun pause() {
+    settings().enabled = false
+    status.pause(CompletionEngine.PAUSED)
+    control.execute { supervisor.hold() }
   }
 
-  /** Starts (or retries) the model in the background. */
+  /** Ends a pause and starts the model again. */
+  fun resume() {
+    settings().enabled = true
+    status.resume(StatusKind.STARTING, "Resuming")
+    control.execute {
+      supervisor.release()
+      restart()
+    }
+  }
+
+  /** Tries again after a problem, or after the settings changed. */
+  fun retry() {
+    control.execute {
+      supervisor.reset()
+      restart()
+    }
+  }
+
+  /** Applies changed settings: the model starts with them right away. */
+  fun settingsChanged() {
+    retry()
+  }
+
+  private fun restart() {
+    client.rearm()
+    warmupInBackground()
+  }
+
+  /** Starts the model in the background, if it is not running yet. */
   fun warmupInBackground() {
     scope.launch {
-      engine.warmup(service<Comp1337Settings>().state) { null }
+      engine.warmup(settings()) { null }
     }
   }
 
   /**
-   * Stops llama-server and deletes the downloads on a pooled thread (the
-   * server takes a moment to stop), then runs [done] on the UI thread.
+   * Asks for a suggestion at [caret] in [text], debounced like typing in
+   * an editor, and hands it to [done] on the UI thread. Cancel the
+   * returned job when the text changes again. Nothing is recorded.
    */
-  fun deleteDownloads(done: () -> Unit) {
+  fun trySuggest(text: String, caret: Int, done: (String) -> Unit): Job =
+    scope.launch {
+      val read: suspend (CompletionConfig) -> CaretWindow? = {
+        CaretWindow.around(text, caret, it)
+      }
+      val suggestion = engine.suggest(settings(), false, read) { it }
+      ApplicationManager.getApplication()
+        .invokeLater({ done(suggestion) }, ModalityState.any())
+    }
+
+  /**
+   * How many kept suggestions the model is shown right now, or null if
+   * the settings or the history cannot be read.
+   */
+  fun shownToModel(): Int? = try {
+    val config = CompletionConfig.from(settings())
+    if (config.useHistory) {
+      library.files(feedback.accepted(), config.historyBudget).size
+    } else {
+      0
+    }
+  } catch (e: Comp1337Exception) {
+    null
+  }
+
+  /**
+   * Runs [work] on a pooled thread, then [done] on the UI thread with
+   * the reason it failed, or null if it did not.
+   */
+  private fun offUi(work: () -> Unit, done: (String?) -> Unit) {
     val app = ApplicationManager.getApplication()
     app.executeOnPooledThread {
-      try {
-        val freed = runtime.deleteDownloads()
-        status.show(StatusKind.NEEDS_DOWNLOAD, "Downloaded files deleted")
-        show(
-          Notice(
-            "Deleted ${(freed + MB - 1) / MB} MB of downloaded files.",
-            false,
-            null,
-          )
-        )
+      val problem = try {
+        work()
+        null
       } catch (e: Comp1337Exception) {
-        show(Notice(e.reason, true, e.fix))
+        e.reason
       }
-      app.invokeLater(done, ModalityState.any())
+      app.invokeLater({ done(problem) }, ModalityState.any())
     }
   }
 
-  /** Downloads what managed mode needs, with progress and cancel. */
+  /**
+   * Deletes [model]'s file, stopping llama-server first if it runs that
+   * model, then tells [done] what went wrong, if anything.
+   */
+  fun remove(model: ManagedModel, done: (String?) -> Unit) {
+    val work = {
+      runtime.remove(model)
+      if (model == selected()) needsDownload("${model.title} was removed")
+    }
+    offUi(work, done)
+  }
+
+  /**
+   * Stops llama-server and deletes every download, then tells [done]
+   * what went wrong, if anything.
+   */
+  fun deleteDownloads(done: (String?) -> Unit) {
+    val work = {
+      runtime.deleteDownloads()
+      needsDownload("The downloads were removed")
+    }
+    offUi(work, done)
+  }
+
+  /** Says that managed mode now waits for a download, if it is in use. */
+  private fun needsDownload(why: String) {
+    if (settings().mode != ServerMode.MANAGED.id) return
+    status.show(StatusKind.NEEDS_DOWNLOAD, why)
+  }
+
+  /** Downloads llama-server and [model], with progress and cancel. */
+  fun install(model: ManagedModel) {
+    if (runtime.downloading() != null) {
+      show(
+        Notice(
+          "A download is already running. Wait for it, or cancel it " +
+            "first.",
+          true,
+          null,
+        )
+      )
+      return
+    }
+    InstallTask(this, model).queue()
+  }
+
+  /** Downloads what the settings select, as the notices offer. */
   fun install() {
     val config = try {
-      CompletionConfig.from(service<Comp1337Settings>().state)
+      CompletionConfig.from(settings())
     } catch (e: Comp1337Exception) {
       show(Notice(e.reason, true, e.fix))
       return
     }
-    InstallTask(this, config).queue()
+    install(config.managedModel)
+  }
+
+  /** Remembers the running download's [indicator] for [cancelInstall]. */
+  internal fun installing(indicator: ProgressIndicator?) {
+    installing = indicator
+  }
+
+  /** Cancels the running download, if there is one. */
+  fun cancelInstall() {
+    installing?.cancel()
   }
 
   internal fun show(notice: Notice) {
@@ -259,15 +392,14 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
         NotificationAction.createSimpleExpiring(
           "Use my own server (advanced)"
         ) {
-          service<Comp1337Settings>().state.mode = ServerMode.EXTERNAL.id
+          settings().mode = ServerMode.EXTERNAL.id
           settingsChanged()
           ShowSettingsUtil.getInstance()
             .showSettingsDialog(null, Comp1337Configurable::class.java)
         }
       )
     }
-    val external = service<Comp1337Settings>().state.mode ==
-      ServerMode.EXTERNAL.id
+    val external = settings().mode == ServerMode.EXTERNAL.id
     if (notice.isProblem && external) {
       notification.addAction(
         NotificationAction.createSimpleExpiring("External mode guide") {
@@ -296,6 +428,5 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     private const val STARTUP_TIMEOUT_MS = 180_000L
     private const val STOP_GRACE_MS = 5_000L
     private const val JUDGE_SLACK_MS = 100L
-    private const val MB = 1_000_000L
   }
 }

@@ -78,6 +78,39 @@ class InstallerTest {
   }
 
   @Test
+  fun pathsAreKnownBeforeAnythingIsThere() {
+    val b = build(serverArchive)
+    assertEquals(
+      dir.resolve("llama/b12370-${b.artifact.sha256.take(12)}"),
+      installer.serverDir(b),
+    )
+    assertEquals(
+      dir.resolve("models/${modelA.sha256.take(12)}-a.gguf"),
+      installer.modelFile(modelA),
+    )
+    assertFalse(installer.hasServer(b))
+    assertFalse(installer.hasModel(modelA))
+    installer.install(b, modelA) { _, _ -> }
+    assertTrue(installer.hasServer(b))
+    assertTrue(installer.hasModel(modelA))
+    assertFalse(installer.hasModel(modelB))
+  }
+
+  @Test
+  fun deletingOneModelLeavesTheRest() {
+    val b = build(serverArchive)
+    assertEquals(0, installer.deleteModel(modelA))
+    installer.install(b, modelA) { _, _ -> }
+    installer.install(b, modelB) { _, _ -> }
+    assertEquals(3_000, installer.deleteModel(modelA))
+    assertFalse(installer.hasModel(modelA))
+    assertTrue(installer.hasModel(modelB))
+    assertTrue(installer.hasServer(b))
+    assertEquals(0, installer.deleteModel(modelA))
+    assertNotNull(installer.installed(b, modelB))
+  }
+
+  @Test
   fun installFetchesBothWithProgressAndContentAddressedPaths() {
     val b = build(serverArchive)
     val seen = mutableListOf<Pair<Long, Long>>()

@@ -8,7 +8,9 @@ import kotlinx.coroutines.CancellationException
  * route every user-fixable failure to [notify] via [health], and keep
  * [status] current for the status bar. Cancellation is never swallowed,
  * so stale requests die quietly; a cancelled request puts the status
- * back as it was.
+ * back as it was. While the settings say paused, nothing is asked and
+ * nothing is announced: pausing stops the managed server under any
+ * request still running, and that failure is not a problem.
  */
 class CompletionEngine(
   private val model: CompletionModel,
@@ -35,7 +37,7 @@ class CompletionEngine(
     try {
       val config = CompletionConfig.from(settings)
       if (!config.enabled) {
-        status.show(StatusKind.OFF, DISABLED)
+        status.pause(PAUSED)
         return ""
       }
       if (!direct) sleep(config.debounceMs.toLong())
@@ -59,7 +61,7 @@ class CompletionEngine(
       status.show(StatusKind.READY, detail)
       return text
     } catch (e: Comp1337Exception) {
-      failed(e)
+      failed(e, settings)
       return ""
     }
   }
@@ -79,7 +81,7 @@ class CompletionEngine(
     try {
       val config = CompletionConfig.from(settings)
       if (!config.enabled) {
-        status.show(StatusKind.OFF, DISABLED)
+        status.pause(PAUSED)
         return false
       }
       val window = read(config)
@@ -93,7 +95,7 @@ class CompletionEngine(
       status.show(StatusKind.READY, "${config.modelName} is warmed up")
       return true
     } catch (e: Comp1337Exception) {
-      failed(e)
+      failed(e, settings)
       return false
     }
   }
@@ -136,7 +138,14 @@ class CompletionEngine(
     return Prompt(prefix, suffix, history)
   }
 
-  private fun failed(e: Comp1337Exception) {
+  private fun failed(
+    e: Comp1337Exception,
+    settings: Comp1337Settings.State,
+  ) {
+    if (!settings.enabled) {
+      status.pause(PAUSED)
+      return
+    }
     health.failure(e.reason, e.fix)?.let(notify)
     val kind = if (e.fix == Fix.INSTALL_MANAGED) {
       StatusKind.NEEDS_DOWNLOAD
@@ -146,9 +155,9 @@ class CompletionEngine(
     status.show(kind, e.reason)
   }
 
-  private companion object {
-    const val DISABLED =
-      "Completions are disabled in Settings | Tools | comp1337"
+  companion object {
+    /** What the status says while paused. */
+    const val PAUSED: String = "Resume it in Settings | Tools | comp1337"
   }
 }
 

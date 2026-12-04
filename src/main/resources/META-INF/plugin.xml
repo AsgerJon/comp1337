@@ -19,8 +19,8 @@
       you, behind a fresh random API key and with its monitoring
       endpoint, web UI and cross-origin access turned off. Nothing is
       downloaded without that click. The downloads (0.5 to 8.1 GB, in
-      the IDE system folder) can be removed with <b>Delete downloaded
-      files</b> in the settings; uninstalling does not remove them.
+      the IDE system folder) can be removed in the settings, one model
+      at a time or all at once; uninstalling does not remove them.
     </p>
     <p>
       <b>External mode</b> (advanced; see the
@@ -42,8 +42,11 @@
       deletes it.
     </p>
     <p>
-      A status bar indicator shows whether it is ready, thinking,
-      downloading or failing, and why.
+      <b>You stay in charge</b>: the settings page says in plain words
+      what comp1337 is doing and why, lets you pause it (which stops the
+      model and frees its memory), has a field to try completions in,
+      and lists your history so you can look at, edit, delete, import
+      and export it. A status bar indicator shows the same status.
     </p>
     <p>Configure it under <b>Settings | Tools | comp1337</b>.</p>
     <p>

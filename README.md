@@ -13,7 +13,7 @@ comp1337 downloads and runs the model server itself:
 
 1. On first use it shows a notification with **Download** and
    **Use my own server (advanced)**. Nothing is downloaded until you
-   click Download (or **Download now** in the settings).
+   click Download (or **Download** next to a model in the settings).
 2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
    26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
    refuses either unless its size and SHA-256 match the pin. Files land
@@ -24,7 +24,8 @@ comp1337 downloads and runs the model server itself:
 3. It starts `llama-server` on a free loopback port, waits for
    `/health`, and stops it when the IDE exits. A server that fails to
    start is reported once (with the tail of its log) and not retried
-   until you change the settings or reinstall.
+   until you click **Try Again** in the settings, change the settings
+   or reinstall.
 
 The server is locked down so other users and processes on the machine,
 and web pages in your browser, cannot use it or watch your code go by:
@@ -44,16 +45,17 @@ and web pages in your browser, cannot use it or watch your code go by:
 
 | Model | Download | Notes |
 | --- | --- | --- |
-| Qwen2.5-Coder 0.5B | 0.5 GB | fine on CPU |
+| Qwen2.5-Coder 0.5B | 531 MB | fine on CPU |
 | Qwen2.5-Coder 1.5B | 1.6 GB | default, about 3 GB VRAM |
 | Qwen2.5-Coder 7B | 8.1 GB | about 10 GB VRAM |
 
 All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
 
-**Disk space:** the settings page shows how much the downloads take and
-where, and **Delete downloaded files** stops the server and removes
-them (your history stays). Uninstalling the plugin does not delete
-them, so click that button first, or delete the `comp1337` folder in
+**Disk space:** the settings page lists every model with where it is
+saved and a **Remove...** button, and **Remove All Downloads...** stops
+the server and removes it and every model (your history stays). Each
+asks "Are you sure" first. Uninstalling the plugin does not delete the
+downloads, so remove them first, or delete the `comp1337` folder in
 the IDE system folder by hand.
 Qwen2.5-Coder 3B is left out because of its research-only license.
 
@@ -71,8 +73,9 @@ Setup:
 
 1. Start a server on this machine with a **base** (FIM-capable, not
    instruct or chat) coder model, such as a Qwen2.5-Coder base model.
-2. In **Settings | Tools | comp1337**, set **Mode** to `external` and
-   fill in **External server (advanced)**:
+2. In **Settings | Tools | comp1337**, open **External Server
+   (Advanced)** at the bottom, tick **Use my own server instead of the
+   models above**, and fill in the fields:
 
    | Server | Backend | Endpoint | Model | FIM template |
    | --- | --- | --- | --- | --- |
@@ -152,8 +155,23 @@ Managed mode gives the 0.5B and 1.5B models their full 32k-token context
 capped to what fits. Without a GPU, keep the budget small: a long
 prompt slows every answer on a CPU.
 
-Settings | Tools | comp1337 shows the counts and has a **Delete
-history** button.
+**Teaching it yourself.** Settings | Tools | comp1337 says how much
+history there is and how much of it the model is shown, and lists every
+entry, newest first. From there you can:
+
+- **View and Edit...** an entry (or double-click it): the code before,
+  the suggestion and the code after, and whether it counts as kept.
+  Turn a suggestion into what you would have written and the model
+  sees that instead.
+- **Delete...** the selected entries, or **Delete All...**.
+- **Export...** the whole history to a file, and **Import...** such a
+  file, for example from another machine. Imported entries are added
+  after yours, as the newest; entries you already have are skipped. A
+  file with a line that is not a history entry is refused as a whole.
+
+The file format is the one described above: one JSON object per line
+with the string fields `time`, `label` (`accepted` or `undone`),
+`file`, `model`, `before`, `suggestion` and `after`.
 
 ## How completions work
 
@@ -161,7 +179,7 @@ history** button.
   (`com.intellij.inline.completion.provider`), registered first: the
   IDE asks providers in order and takes the first willing one, so
   otherwise JetBrains' bundled Full Line completion would answer every
-  request. Turn comp1337 off in its settings to get Full Line back.
+  request. Pause comp1337 in its settings to get Full Line back.
 - Typing triggers a request after a short debounce; the explicit
   "show inline completion" action triggers one immediately. Every newer
   keystroke cancels the request in flight, which aborts the HTTP exchange.
@@ -180,7 +198,7 @@ history** button.
     follows the caret is dropped.
 - The status bar shows what comp1337 is doing: `comp1337 ●` ready,
   `…` thinking or starting llama-server, `↓` needs download or
-  downloading, `⚠` error or timeouts, `○` off. The tooltip has the
+  downloading, `⚠` error or timeouts, `○` paused. The tooltip has the
   detail (the exact error, the server's port, how long the last
   suggestion took, or "nothing to suggest here" when the model answered
   with nothing usable); a click opens the settings.
@@ -194,12 +212,36 @@ history** button.
 - For the first minute after llama-server starts, managed requests get
   three times the timeout while it warms up.
 
+## The settings page
+
+**Settings | Tools | comp1337** has three parts, and two folded away:
+
+- **Models**, at the top: for each managed model whether it is
+  downloaded, where it is (or will be) saved, and a button to download,
+  cancel or remove it. The radio buttons pick the model to run. Greyed
+  out in external mode.
+- **Status**: in large type what comp1337 is doing right now (Running,
+  Starting, Paused, Downloading, Waiting for a download, Running
+  slowly, Problem) with the reason under it.
+  - **Pause** stops asking the model and stops llama-server, which
+    frees its memory, at once and until you click **Resume**, also
+    across IDE restarts.
+  - **Try it**: a small editor where you type and comp1337 suggests
+    the rest in grey, as in a real editor; Tab accepts. Nothing typed
+    there is recorded.
+- **Your History**: see "Teaching it yourself" above.
+- **External Server (Advanced)** and **Fine Tuning (Advanced)**: your
+  own server, and the numbers in the table below.
+
+Downloading, removing, pausing and the history buttons act at once;
+everything else waits for **Apply**.
+
 ## Settings
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| Enabled | true | | master switch |
-| Mode | `managed` | `managed`, `external` | who runs the server |
+| Paused | false | | the Pause and Resume button |
+| Use my own server | false | | external mode instead of managed |
 | Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
 | Use the GPU | true | | managed only; `-ngl 999` or `0` |
 | Record accepted suggestions | true | | build the history |

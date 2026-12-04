@@ -67,6 +67,16 @@ intellijPlatform {
     }
     changeNotes = """
       <ul>
+        <li>A new settings page. At the top the models, each with its
+          download state, where it is saved, and its own Download,
+          Cancel and Remove. Then the status in plain words, with a
+          Pause button and a field to try completions in. Then your
+          history as a list you can look at, edit, delete, import and
+          export.</li>
+        <li>Pause stops llama-server at once and frees its memory, and
+          lasts across restarts until you resume.</li>
+        <li>Applying settings starts the model with them right away, and
+          a failed start has a Try Again button.</li>
         <li>Managed mode: one-click download of a pinned, checksummed
           llama-server and Qwen2.5-Coder model, run on loopback.</li>
         <li>The managed server demands a fresh random API key per start
@@ -128,6 +138,8 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/AcceptedSuggestionHandler*",
   "com/asgerjon/comp1337/Comp1337StatusWidget*",
   "com/asgerjon/comp1337/PasswordSafeTokenStore*",
+  // The settings page: every class in the ui package.
+  "com/asgerjon/comp1337/ui/*",
 )
 
 jacoco {

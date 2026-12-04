@@ -180,6 +180,18 @@ class ModelClientTest {
   }
 
   @Test
+  fun rearmingAllowsAnotherWarmup() {
+    server.reply = """{"choices":[{"text":"x"}]}"""
+    val c = openai {}
+    assertTrue(client.warmupOnce(warm, c))
+    assertFalse(client.warmupOnce(warm, c))
+    client.rearm()
+    assertTrue(client.warmupOnce(warm, c))
+    assertFalse(client.warmupOnce(warm, c))
+    assertEquals(2, server.requests.size)
+  }
+
+  @Test
   fun warmupTimeoutIsAFailureAndIsNotRetried() {
     val impatient = ModelClient(100)
     server.delayMs = 1_000

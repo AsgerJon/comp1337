@@ -1,13 +1,15 @@
 package com.asgerjon.comp1337
 
+import com.asgerjon.comp1337.ui.HistorySection
+import com.asgerjon.comp1337.ui.ModelsSection
+import com.asgerjon.comp1337.ui.StatusSection
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
-import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
-import com.intellij.openapi.ui.Messages
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.bindIntText
@@ -17,11 +19,19 @@ import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import javax.swing.JComponent
+import javax.swing.Timer
 
 /**
- * IDE glue: the Settings > Tools > comp1337 page. The API token is not
- * a persisted setting: it is read from and written to the IDE password
- * storage on a pooled thread, since that storage blocks.
+ * IDE glue: the Settings > Tools > comp1337 page. From the top: the
+ * models, the status with a field to try it in, the history, and,
+ * folded away, the settings of an external server and the numbers for
+ * fine tuning. The three sections are in the ui package; this class
+ * puts the page together and applies it.
+ *
+ * Downloading, removing, pausing and the history buttons act at once;
+ * everything else waits for Apply. The API token is not a persisted
+ * setting: it is read from and written to the IDE password storage on a
+ * pooled thread, since that storage blocks.
  */
 class Comp1337Configurable : Configurable {
   private var panel: DialogPanel? = null
@@ -31,83 +41,49 @@ class Comp1337Configurable : Configurable {
   /** The stored token as last loaded or applied; null while loading. */
   private var savedToken: String? = null
 
+  private var models: ModelsSection? = null
+  private var status: StatusSection? = null
+  private var history: HistorySection? = null
+  private var timer: Timer? = null
+
   override fun getDisplayName(): String = "comp1337"
 
   override fun createComponent(): JComponent {
     val s = service<Comp1337Settings>().state
-    var modeBox: ComboBox<String>? = null
+    val service = service<LocalModelService>()
+    val external =
+      JBCheckBox("Use my own server instead of the models above")
+    val modelsPart = ModelsSection(service, s) { external.isSelected }
+    val statusPart = StatusSection(service, s)
+    val historyPart = HistorySection(service, s)
     val created = panel {
-      row {
-        checkBox("Enable local inline completions")
-          .bindSelected(s::enabled)
-      }
-      group("Server") {
-        row("Mode:") {
-          modeBox = comboBox(ServerMode.ids)
-            .bindItem(s::mode.toNullableProperty())
-            .comment(ServerMode.entries.joinToString("<br>") { it.label })
-            .component
-        }
-      }
-      group("Managed llama-server") {
-        row("Model:") {
-          comboBox(ManagedModel.ids)
-            .bindItem(s::managedModel.toNullableProperty())
-            .comment(
-              ManagedModel.entries.joinToString("<br>") {
-                "${it.id}: ${it.label}"
-              }
-            )
-        }
-        row {
-          checkBox("Use the GPU (Vulkan, or Metal on macOS)")
-            .bindSelected(s::useGpu)
-        }
-        row {
-          button("Download now") {
-            service<LocalModelService>().install()
-          }.comment(
-            "Fetches llama-server ${ServerBuild.RELEASE} from github.com " +
-              "and the model from huggingface.co, checks SHA-256, and " +
-              "stores them in the IDE system folder. Apply first if you " +
-              "changed the model."
-          )
-        }
-        row {
-          val service = service<LocalModelService>()
-          val size = label(downloaded(service.runtime.downloadedBytes()))
-            .component
-          button("Delete downloaded files") {
-            val sure = Messages.showYesNoDialog(
-              "Stop llama-server and delete the downloaded server and " +
-                "models? Managed mode offers the download again on the " +
-                "next completion. Your history is kept.",
-              "comp1337",
-              Messages.getQuestionIcon(),
-            )
-            if (sure == Messages.YES) {
-              service.deleteDownloads {
-                size.text = downloaded(service.runtime.downloadedBytes())
-              }
-            }
-          }.comment(
-            "Stored in ${service.root}. Uninstalling the plugin does " +
-              "not delete them; use this button first."
-          )
-        }
-      }
-      group("External server (advanced)") {
+      modelsPart.build(this)
+      statusPart.build(this)
+      historyPart.build(this)
+      collapsibleGroup("External Server (Advanced)") {
         row {
           text(
-            "For advanced users who run their own model server; managed " +
-              "mode needs no setup. These fields are only used when Mode " +
-              "is external."
+            "For advanced users who run their own model server, such " +
+              "as LM Studio, Ollama or llama-server. The models above " +
+              "need no setup."
           )
         }
         row {
           browserLink(
             "How to set up external mode",
             ServerMode.EXTERNAL_GUIDE,
+          )
+        }
+        row {
+          cell(external).bindSelected(
+            { s.mode == ServerMode.EXTERNAL.id },
+            {
+              s.mode = if (it) {
+                ServerMode.EXTERNAL.id
+              } else {
+                ServerMode.MANAGED.id
+              }
+            },
           )
         }
         row("Backend:") {
@@ -121,8 +97,7 @@ class Comp1337Configurable : Configurable {
             .align(AlignX.FILL)
             .comment("Loopback only, e.g. http://127.0.0.1:1234/v1")
             .validationOnApply {
-              val external = modeBox?.item == ServerMode.EXTERNAL.id
-              if (!external) return@validationOnApply null
+              if (!external.isSelected) return@validationOnApply null
               CompletionConfig.endpointProblem(it.text)?.let(::error)
             }
         }
@@ -152,56 +127,26 @@ class Comp1337Configurable : Configurable {
                 }
             )
         }
-      }
-      group("Your history") {
-        row {
-          checkBox("Record accepted suggestions")
-            .bindSelected(s::recordFeedback)
-            .comment(
-              "Only suggestions are recorded, never what you type. " +
-                "Accepted and untouched after the keep time: kept. " +
-                "Undone with Undo: recorded as undone. Edited or deleted " +
-                "by hand: not recorded. Stored only on this machine."
-            )
-        }
+      }.expanded = s.mode == ServerMode.EXTERNAL.id
+      collapsibleGroup("Fine Tuning (Advanced)") {
         row("Keep time (s):") {
           intTextField(CompletionConfig.KEEP_SECONDS_RANGE)
             .bindIntText(s::keepSeconds)
-        }
-        row {
-          checkBox("Show the model my accepted suggestions")
-            .bindSelected(s::useHistory)
             .comment(
-              "The newest accepted suggestions go in front of every " +
-                "prompt as files of a repository, so completions lean " +
-                "toward how you write. Cached by llama-server: it costs " +
-                "a few seconds at startup on a GPU, little per keystroke."
+              "How long an accepted suggestion must stay untouched to " +
+                "count as kept."
             )
         }
         row("History (characters):") {
           intTextField(CompletionConfig.HISTORY_CHARS_RANGE)
             .bindIntText(s::historyChars)
             .comment(
-              "Capped to what fits the managed model's context. Without " +
-                "a GPU, keep this small: a long prompt slows every answer."
+              "How much of your history goes in front of every " +
+                "request, capped to what fits the model. Without a " +
+                "graphics card, keep this small: a long prompt slows " +
+                "every answer."
             )
         }
-        row {
-          val feedback = service<LocalModelService>().feedback
-          val counts = try {
-            "${feedback.count(FeedbackLabel.ACCEPTED)} accepted, " +
-              "${feedback.count(FeedbackLabel.UNDONE)} undone"
-          } catch (e: Comp1337Exception) {
-            e.reason
-          }
-          val status = label(counts).component
-          button("Delete history") {
-            feedback.forget()
-            status.text = "0 accepted, 0 undone"
-          }
-        }
-      }
-      group("Requests") {
         row("Max tokens:") {
           intTextField(CompletionConfig.MAX_TOKENS_RANGE)
             .bindIntText(s::maxTokens)
@@ -225,11 +170,22 @@ class Comp1337Configurable : Configurable {
       }
     }
     panel = created
+    models = modelsPart
+    status = statusPart
+    history = historyPart
+    val ticking = Timer(REFRESH_MS) { refresh() }
+    ticking.start()
+    timer = ticking
+    // From the welcome screen no project has started the model yet.
+    service.warmupInBackground()
     return created
   }
 
-  private fun downloaded(bytes: Long): String =
-    "Downloaded files: ${(bytes + MB - 1) / MB} MB"
+  private fun refresh() {
+    models?.refresh()
+    status?.refresh()
+    history?.refresh()
+  }
 
   override fun isModified(): Boolean =
     panel?.isModified() == true || tokenModified()
@@ -260,10 +216,12 @@ class Comp1337Configurable : Configurable {
     }
     current.apply()
     service<LocalModelService>().settingsChanged()
+    refresh()
   }
 
   override fun reset() {
     panel?.reset()
+    refresh()
     savedToken = null
     tokenField.isEnabled = false
     val tokens = service<LocalModelService>().externalToken
@@ -282,10 +240,16 @@ class Comp1337Configurable : Configurable {
   }
 
   override fun disposeUIResources() {
+    timer?.stop()
+    timer = null
+    status?.close()
+    status = null
+    models = null
+    history = null
     panel = null
   }
 
   private companion object {
-    const val MB = 1_000_000L
+    const val REFRESH_MS = 300
   }
 }

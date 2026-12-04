@@ -30,6 +30,7 @@ class ServerSupervisorTest {
     now += it
   }
   private var nextPort = 5000
+  private var onLaunch: () -> Unit = {}
   private val board = StatusBoard()
   private val shown = mutableListOf<String>()
 
@@ -46,6 +47,7 @@ class ServerSupervisorTest {
         envs += env
         logs.add(l)
         launchFailure?.let { throw it }
+        onLaunch()
         processes.removeFirst()
       },
       {
@@ -97,7 +99,7 @@ class ServerSupervisorTest {
     assertEquals(List(3) { "http://127.0.0.1:5000" }, probes)
     assertEquals(
       listOf(
-        "starting llama-server: Loading a.gguf on port 5000",
+        "starting: Loading a.gguf on port 5000",
         "ready: llama-server ready at http://127.0.0.1:5000",
       ),
       shown,
@@ -266,6 +268,88 @@ class ServerSupervisorTest {
   }
 
   @Test
+  fun aServerIsOnlyStoppedForTheModelItRuns() {
+    supervisor.stopIfServing(Path.of("/m/a.gguf"))
+    val p = proc()
+    supervisor.access(install, true, 4096)
+    supervisor.stopIfServing(Path.of("/m/b.gguf"))
+    assertEquals(0, p.stops)
+    supervisor.access(install, true, 4096)
+    assertEquals(1, launches.size)
+    supervisor.stopIfServing(Path.of("/m/a.gguf"))
+    assertEquals(1, p.stops)
+    proc()
+    assertEquals(
+      "http://127.0.0.1:5001",
+      supervisor.access(install, true, 4096).endpoint,
+    )
+  }
+
+  @Test
+  fun holdingStopsTheServerAndStartsNoneUntilReleased() {
+    supervisor.hold()
+    supervisor.release()
+    val p = proc()
+    supervisor.access(install, true, 4096)
+    supervisor.hold()
+    assertEquals(1, p.stops)
+    assertEquals("comp1337 is paused", refused())
+    assertEquals("comp1337 is paused", refused(gpu = false))
+    assertEquals(1, launches.size)
+    supervisor.release()
+    proc()
+    assertEquals(
+      "http://127.0.0.1:5001",
+      supervisor.access(install, true, 4096).endpoint,
+    )
+  }
+
+  @Test
+  fun releasingForgetsARememberedFailure() {
+    proc().alive = false
+    val reason = refused()
+    assertEquals(reason, refused())
+    supervisor.hold()
+    supervisor.release()
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun aHoldDuringTheLaunchStopsTheNewServer() {
+    val p = proc()
+    onLaunch = { supervisor.hold() }
+    assertEquals("comp1337 is paused", refused())
+    assertEquals(1, p.stops)
+    assertTrue(probes.isEmpty())
+    onLaunch = {}
+    supervisor.release()
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun aHoldWhileTheModelLoadsEndsTheWait() {
+    val p = proc()
+    ready = { false }
+    sleeper = { supervisor.hold() }
+    assertEquals(
+      "llama-server exited with code 0 during startup. Log $log: " +
+        "(no log yet)",
+      refused(),
+    )
+    assertEquals(1, p.stops)
+    assertEquals("comp1337 is paused", refused())
+    ready = { true }
+    supervisor.release()
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
   fun launchFailuresPropagateAndAreRetried() {
     launchFailure = Comp1337Exception("Cannot start /srv/ls")
     assertEquals("Cannot start /srv/ls", refused())
@@ -306,8 +390,6 @@ class ServerSupervisorTest {
     assertFailsWith<InterruptedException> {
       supervisor.access(install, true, 4096)
     }
-    Thread.currentThread().interrupt()
-    assertFailsWith<InterruptedException> { supervisor.reset() }
     assertTrue(launches.isEmpty())
   }
 
