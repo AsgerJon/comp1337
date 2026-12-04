@@ -46,8 +46,14 @@ class DownloaderTest {
 
   private fun partial(): Path = dir.resolve("sub").resolve("a.bin.partial")
 
-  private fun ranges(): Set<String?> =
-    server.requests.filter { it.path == "/a.bin" }.map { it.range }.toSet()
+  private fun ranges(): Set<String?> = server.requests
+    .filter { it.path == "/a.bin" && it.range != FakeModelServer.LOOKUP }
+    .map { it.range }
+    .toSet()
+
+  private fun lookups(path: String): Int = server.requests.count {
+    it.path == path && it.range == FakeModelServer.LOOKUP
+  }
 
   private fun workersAlive(): Boolean = Thread.getAllStackTraces().keys
     .any { it.isAlive && it.name.startsWith("comp1337 download") }
@@ -81,7 +87,9 @@ class DownloaderTest {
       ),
       ranges(),
     )
-    assertEquals(4, server.requests.size)
+    // One lookup, then the four pieces.
+    assertEquals(1, lookups("/a.bin"))
+    assertEquals(5, server.requests.size)
     assertEquals(200_000L, seen.last())
     assertEquals(seen.sorted(), seen)
     assertFalse(workersAlive())
@@ -120,17 +128,60 @@ class DownloaderTest {
   }
 
   @Test
-  fun followsRedirectsKeepingTheRange() {
+  fun aRedirectIsFollowedOnceForAllPieces() {
     server.serve("/a.bin", bytes)
-    server.routes["/r"] = FakeModelServer.Reply(
-      302,
-      ByteArray(0),
-      mapOf("Location" to server.url("/a.bin")),
-      -1,
-    )
+    server.redirects["/r"] = "/a.bin"
     downloader().download(artifact("/r"), dest()) {}
     assertContentEquals(bytes, Files.readAllBytes(dest()))
+    // One request to the site; the pieces go where it pointed.
+    assertEquals(1, server.requests.count { it.path == "/r" })
     assertEquals(4, ranges().size)
+  }
+
+  @Test
+  fun anExpiredAddressIsLookedUpAgainOnce() {
+    server.serve("/a.bin", bytes)
+    server.redirects["/r"] = "/a.bin"
+    for (start in listOf(0L, 50_000L, 100_000L)) {
+      server.fault("/a.bin", start, Fault.FORBIDDEN)
+    }
+    downloader().download(artifact("/r"), dest()) {}
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    // The first lookup, and one more for all three refused pieces.
+    assertEquals(2, server.requests.count { it.path == "/r" })
+    assertEquals(2, server.rangeRequests("/a.bin", 50_000))
+  }
+
+  @Test
+  fun aRefusalFromTheAddressItselfFailsAtOnce() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 50_000, Fault.FORBIDDEN)
+    assertEquals("Download of a.bin failed: HTTP 403", refused().reason)
+    assertEquals(1, lookups("/a.bin"))
+  }
+
+  @Test
+  fun aFailedLookupFailsBeforeAnyPiece() {
+    server.serve("/a.bin", bytes)
+    server.faultLookup("/a.bin", Fault.MISSING)
+    assertEquals("Download of a.bin failed: HTTP 404", refused().reason)
+    assertEquals(1, server.requests.size)
+  }
+
+  @Test
+  fun aLookupWithoutAnswerIsReported() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 3_000
+    server.faultLookup("/a.bin", Fault.STALL_HEADERS)
+    val e = refused(d = downloader(stallMs = 300))
+    assertTrue(
+      e.reason.startsWith(
+        "Cannot reach ${server.url("/a.bin")}: " +
+          "java.net.http.HttpTimeoutException"
+      ),
+      e.reason,
+    )
+    assertIs<IOException>(e.cause)
   }
 
   @Test
@@ -294,7 +345,7 @@ class DownloaderTest {
     server.close()
     val e = refused(a)
     assertTrue(
-      e.reason.startsWith("Download of a.bin broke off: "),
+      e.reason.startsWith("Cannot reach ${a.url}: "),
       e.reason,
     )
     assertIs<IOException>(e.cause)
@@ -316,7 +367,8 @@ class DownloaderTest {
     assertFalse(Files.exists(partial()))
     assertFalse(workersAlive())
     // Nothing is fetched after the cancel: no retry, no fourth piece.
-    assertTrue(server.requests.size <= 3, "${server.requests.size}")
+    assertTrue(ranges().size <= 3, "${ranges()}")
+    assertTrue(server.requests.size <= 4, "${server.requests.size}")
   }
 
   @Test

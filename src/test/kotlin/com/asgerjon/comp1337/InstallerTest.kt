@@ -128,7 +128,7 @@ class InstallerTest {
     server.requests.clear()
     val seen = mutableListOf<Pair<Long, Long>>()
     installer.install(b, modelB) { done, total -> seen += done to total }
-    assertEquals(listOf("/b.gguf"), server.requests.map { it.path })
+    assertEquals(setOf("/b.gguf"), server.requests.map { it.path }.toSet())
     assertEquals(modelB.size to modelB.size, seen.last())
   }
 
@@ -158,7 +158,10 @@ class InstallerTest {
       installer.install(b, modelA) { _, _ -> }
     }
     assertEquals("server.tar.gz has no llama-b12370/llama-server", e.reason)
-    assertEquals(listOf("/server.tar.gz"), server.requests.map { it.path })
+    assertEquals(
+      setOf("/server.tar.gz"),
+      server.requests.map { it.path }.toSet(),
+    )
   }
 
   private fun junk(path: String, size: Int): Path {
