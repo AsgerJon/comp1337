@@ -1,5 +1,6 @@
 package com.asgerjon.comp1337
 
+import com.asgerjon.comp1337.FakeModelServer.Fault
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
 import java.net.http.HttpClient
@@ -20,12 +21,15 @@ class DownloaderTest {
   lateinit var dir: Path
 
   private val server = FakeModelServer()
-  private val downloader = Downloader(
-    HttpClient.newBuilder()
-      .followRedirects(HttpClient.Redirect.NORMAL)
-      .build()
-  )
+  private val http = HttpClient.newBuilder()
+    .followRedirects(HttpClient.Redirect.NORMAL)
+    .build()
+
+  // 200,000 bytes in pieces of 50,000: starts 0, 50k, 100k and 150k.
   private val bytes = ByteArray(200_000) { (it % 251).toByte() }
+
+  private fun downloader(stallMs: Long = 5_000) =
+    Downloader(http, 3, PIECE, stallMs)
 
   @AfterTest
   fun stop() {
@@ -34,28 +38,89 @@ class DownloaderTest {
 
   private fun artifact(
     path: String = "/a.bin",
-    size: Long = bytes.size.toLong(),
-    sha: String = sha256(bytes),
-  ) = Artifact(server.url(path), "a.bin", size, sha)
+    content: ByteArray = bytes,
+    sha: String = sha256(content),
+  ) = Artifact(server.url(path), "a.bin", content.size.toLong(), sha)
 
   private fun dest(): Path = dir.resolve("sub").resolve("a.bin")
 
   private fun partial(): Path = dir.resolve("sub").resolve("a.bin.partial")
 
-  @Test
-  fun downloadsVerifiesAndReportsProgress() {
-    server.serve("/a.bin", bytes)
-    val seen = mutableListOf<Long>()
-    downloader.download(artifact(), dest()) { seen += it }
-    assertContentEquals(bytes, Files.readAllBytes(dest()))
+  private fun ranges(): Set<String?> =
+    server.requests.filter { it.path == "/a.bin" }.map { it.range }.toSet()
+
+  private fun workersAlive(): Boolean = Thread.getAllStackTraces().keys
+    .any { it.isAlive && it.name.startsWith("comp1337 download") }
+
+  private fun refused(
+    a: Artifact = artifact(),
+    d: Downloader = downloader(),
+  ): Comp1337Exception {
+    val e = assertFailsWith<Comp1337Exception> {
+      d.download(a, dest()) {}
+    }
+    assertFalse(Files.exists(dest()))
     assertFalse(Files.exists(partial()))
-    assertTrue(seen.size > 1, "progress calls: $seen")
-    assertEquals(bytes.size.toLong(), seen.last())
-    assertEquals(seen.sorted().distinct(), seen)
+    assertFalse(workersAlive())
+    return e
   }
 
   @Test
-  fun followsRedirects() {
+  fun downloadsInPiecesAndReportsProgress() {
+    server.serve("/a.bin", bytes)
+    val seen = mutableListOf<Long>()
+    downloader().download(artifact(), dest()) { seen += it }
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertFalse(Files.exists(partial()))
+    assertEquals(
+      setOf(
+        "bytes=0-49999",
+        "bytes=50000-99999",
+        "bytes=100000-149999",
+        "bytes=150000-199999",
+      ),
+      ranges(),
+    )
+    assertEquals(4, server.requests.size)
+    assertEquals(200_000L, seen.last())
+    assertEquals(seen.sorted(), seen)
+    assertFalse(workersAlive())
+    assertEquals(4, PieceDownload.ATTEMPTS)
+    assertEquals(100L, PieceDownload.POLL_MS)
+  }
+
+  @Test
+  fun aSmallFileIsOnePiece() {
+    val small = bytes.copyOf(30_000)
+    server.serve("/a.bin", small)
+    downloader().download(artifact(content = small), dest()) {}
+    assertContentEquals(small, Files.readAllBytes(dest()))
+    assertEquals(setOf("bytes=0-29999"), ranges())
+    assertEquals(1, server.mostAtOnce)
+  }
+
+  @Test
+  fun piecesAreFetchedAtTheSameTime() {
+    server.serve("/a.bin", bytes)
+    server.slowMs = 300
+    for (start in listOf(0L, 50_000L, 100_000L)) {
+      server.fault("/a.bin", start, Fault.SLOW)
+    }
+    val seen = mutableListOf<Long>()
+    val started = System.nanoTime()
+    downloader().download(artifact(), dest()) { seen += it }
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    // Each slow piece takes 900 ms; one after another would take 2.7 s.
+    assertTrue(tookMs < 2_000, "took $tookMs ms")
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    // About ten progress reports a second, not a busy loop.
+    assertTrue(seen.size in 3..40, "${seen.size} progress reports")
+    // Three connections, never more.
+    assertEquals(3, server.mostAtOnce)
+  }
+
+  @Test
+  fun followsRedirectsKeepingTheRange() {
     server.serve("/a.bin", bytes)
     server.routes["/r"] = FakeModelServer.Reply(
       302,
@@ -63,34 +128,24 @@ class DownloaderTest {
       mapOf("Location" to server.url("/a.bin")),
       -1,
     )
-    downloader.download(artifact("/r"), dest()) {}
+    downloader().download(artifact("/r"), dest()) {}
     assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertEquals(4, ranges().size)
   }
 
   @Test
   fun replacesAnExistingFile() {
-    Files.createDirectories(dest().parent)
-    Files.writeString(dest(), "old")
     server.serve("/a.bin", bytes)
-    downloader.download(artifact(), dest()) {}
-    assertContentEquals(bytes, Files.readAllBytes(dest()))
-  }
-
-  private fun refused(a: Artifact): Comp1337Exception {
     Files.createDirectories(dest().parent)
     Files.writeString(dest(), "old")
-    val e = assertFailsWith<Comp1337Exception> {
-      downloader.download(a, dest()) {}
-    }
-    assertEquals("old", Files.readString(dest()))
-    assertFalse(Files.exists(partial()))
-    return e
+    downloader().download(artifact(), dest()) {}
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
   }
 
   @Test
   fun checksumMismatchIsRefused() {
     server.serve("/a.bin", bytes)
-    val wrong = sha256(byteArrayOf(1))
+    val wrong = sha256(ByteArray(1))
     val e = refused(artifact(sha = wrong))
     assertEquals(
       "Checksum mismatch for a.bin: expected $wrong, got ${sha256(bytes)}",
@@ -99,42 +154,44 @@ class DownloaderTest {
   }
 
   @Test
-  fun shorterThanPinnedIsRefused() {
+  fun aBrokenPieceIsFetchedAgainAndCountedOnce() {
     server.serve("/a.bin", bytes)
-    val e = refused(artifact(size = 200_001))
+    server.fault("/a.bin", 50_000, Fault.CUT, Fault.CUT)
+    val seen = mutableListOf<Long>()
+    downloader().download(artifact(), dest()) { seen += it }
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertEquals(3, server.rangeRequests("/a.bin", 50_000))
+    assertEquals(200_000L, seen.last())
+    assertTrue(seen.all { it <= 200_000L }, "$seen")
+  }
+
+  @Test
+  fun serverErrorsAreTriedAgain() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 150_000, Fault.UNAVAILABLE)
+    downloader().download(artifact(), dest()) {}
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertEquals(2, server.rangeRequests("/a.bin", 150_000))
+  }
+
+  @Test
+  fun aPieceThatKeepsFailingFailsTheDownload() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 0, *Array(4) { Fault.UNAVAILABLE })
+    val e = refused()
     assertEquals(
-      "Download of a.bin is 200000 bytes; the pin says 200001",
+      "Download of a.bin broke off: java.io.IOException: HTTP 503",
       e.reason,
     )
+    assertIs<IOException>(e.cause)
+    assertEquals(4, server.rangeRequests("/a.bin", 0))
   }
 
   @Test
-  fun longerThanPinnedIsRefused() {
+  fun aShortPieceIsAFailedTry() {
     server.serve("/a.bin", bytes)
-    val e = refused(artifact(size = 199_999))
-    assertEquals(
-      "Download of a.bin is larger than the pinned 199999 bytes",
-      e.reason,
-    )
-  }
-
-  @Test
-  fun httpErrorsAreRefused() {
-    server.routes["/a.bin"] =
-      FakeModelServer.Reply(404, "nope".encodeToByteArray(), emptyMap(), -1)
-    val e = refused(artifact())
-    assertEquals("Download of a.bin failed: HTTP 404", e.reason)
-  }
-
-  @Test
-  fun brokenConnectionIsRefused() {
-    server.routes["/a.bin"] = FakeModelServer.Reply(
-      200,
-      bytes.copyOf(70_000),
-      emptyMap(),
-      bytes.size.toLong(),
-    )
-    val e = refused(artifact())
+    server.fault("/a.bin", 0, *Array(4) { Fault.CUT })
+    val e = refused()
     assertTrue(
       e.reason.startsWith("Download of a.bin broke off: "),
       e.reason,
@@ -143,23 +200,142 @@ class DownloaderTest {
   }
 
   @Test
+  fun aPieceEndingEarlyIsAFailedTry() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 50_000, *Array(4) { Fault.SHORT })
+    val e = refused()
+    assertEquals(
+      "Download of a.bin broke off: java.io.IOException: only 25000 of " +
+        "50000 bytes",
+      e.reason,
+    )
+  }
+
+  @Test
+  fun aLongerPieceIsAFailedTry() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 50_000, *Array(4) { Fault.EXTRA })
+    val e = refused()
+    assertEquals(
+      "Download of a.bin broke off: java.io.IOException: more than the " +
+        "50000 bytes asked for",
+      e.reason,
+    )
+  }
+
+  @Test
+  fun aMissingFileFailsAtOnce() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 0, Fault.MISSING)
+    assertEquals("Download of a.bin failed: HTTP 404", refused().reason)
+    assertEquals(1, server.rangeRequests("/a.bin", 0))
+  }
+
+  @Test
+  fun aServerIgnoringRangesFailsAtOnce() {
+    server.serve("/a.bin", bytes)
+    server.fault("/a.bin", 0, Fault.WHOLE)
+    assertEquals("Download of a.bin failed: HTTP 200", refused().reason)
+  }
+
+  @Test
+  fun aStalledPieceIsAbandonedAndFetchedAgain() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 4_000
+    server.fault("/a.bin", 50_000, Fault.STALL_BODY)
+    val started = System.nanoTime()
+    downloader(stallMs = 400).download(artifact(), dest()) {}
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertEquals(2, server.rangeRequests("/a.bin", 50_000))
+    assertTrue(tookMs < 3_000, "took $tookMs ms")
+  }
+
+  @Test
+  fun noHeadersInTimeIsAFailedTry() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 3_000
+    server.fault("/a.bin", 100_000, Fault.STALL_HEADERS)
+    downloader(stallMs = 400).download(artifact(), dest()) {}
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertEquals(2, server.rangeRequests("/a.bin", 100_000))
+  }
+
+  @Test
+  fun aSlowButSteadyPieceIsNotAbandoned() {
+    server.serve("/a.bin", bytes)
+    server.slowMs = 250
+    server.fault("/a.bin", 0, Fault.SLOW)
+    // 750 ms in all is longer than the stall limit, but no gap is.
+    downloader(stallMs = 600).download(artifact(), dest()) {}
+    assertContentEquals(bytes, Files.readAllBytes(dest()))
+    assertEquals(1, server.rangeRequests("/a.bin", 0))
+  }
+
+  @Test
+  fun aFailureStopsTheOtherPiecesAtOnce() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 10_000
+    server.fault("/a.bin", 0, Fault.MISSING)
+    server.fault("/a.bin", 50_000, Fault.STALL_BODY)
+    server.fault("/a.bin", 100_000, Fault.STALL_BODY)
+    val started = System.nanoTime()
+    val e = refused(d = downloader(stallMs = 60_000))
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    assertEquals("Download of a.bin failed: HTTP 404", e.reason)
+    assertTrue(tookMs < 3_000, "took $tookMs ms")
+    assertEquals(1, server.rangeRequests("/a.bin", 50_000))
+    assertEquals(0, server.rangeRequests("/a.bin", 150_000))
+  }
+
+  @Test
   fun unreachableServerIsRefused() {
     val a = artifact()
     server.close()
     val e = refused(a)
-    assertTrue(e.reason.startsWith("Cannot download a.bin: "), e.reason)
+    assertTrue(
+      e.reason.startsWith("Download of a.bin broke off: "),
+      e.reason,
+    )
     assertIs<IOException>(e.cause)
   }
 
   @Test
   fun progressCanAbortTheDownload() {
     server.serve("/a.bin", bytes)
+    server.slowMs = 300
+    for (start in listOf(0L, 50_000L, 100_000L)) {
+      server.fault("/a.bin", start, Fault.SLOW)
+    }
     val cancel = IllegalStateException("cancelled")
     val e = assertFailsWith<IllegalStateException> {
-      downloader.download(artifact(), dest()) { throw cancel }
+      downloader().download(artifact(), dest()) { throw cancel }
     }
     assertSame(cancel, e)
     assertFalse(Files.exists(dest()))
     assertFalse(Files.exists(partial()))
+    assertFalse(workersAlive())
+    // Nothing is fetched after the cancel: no retry, no fourth piece.
+    assertTrue(server.requests.size <= 3, "${server.requests.size}")
+  }
+
+  @Test
+  fun openRangesTrackStallsAndCloseQuietly() {
+    var now = 1_000L
+    var closed = 0
+    val range = OpenRange({ closed += 1 }) { now }
+    assertFalse(range.stalledAt(1_299, 300))
+    assertTrue(range.stalledAt(1_300, 300))
+    now = 2_000
+    range.touch()
+    assertFalse(range.stalledAt(2_299, 300))
+    assertTrue(range.stalledAt(2_300, 300))
+    range.close()
+    assertEquals(1, closed)
+    OpenRange({ throw IOException("already broken") }) { 0 }.close()
+  }
+
+  private companion object {
+    const val PIECE = 50_000L
   }
 }

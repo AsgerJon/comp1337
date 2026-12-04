@@ -68,7 +68,10 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   private val client = ModelClient(WARMUP_TIMEOUT_MS)
 
-  private val installer = Installer(root, Downloader(downloads))
+  private val installer = Installer(
+    root,
+    Downloader(downloads, DOWNLOAD_CONNECTIONS, PIECE_BYTES, STALL_MS),
+  )
 
   private val supervisor = ServerSupervisor(
     OsProcessLauncher(STOP_GRACE_MS),
@@ -297,5 +300,11 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     private const val STOP_GRACE_MS = 5_000L
     private const val JUDGE_SLACK_MS = 100L
     private const val MB = 1_000_000L
+
+    // Hugging Face's CDN gave 1 to 50 MB/s per connection in one test;
+    // eight 16 MiB pieces at a time got about 90 MB/s in all.
+    private const val DOWNLOAD_CONNECTIONS = 8
+    private const val PIECE_BYTES = 16L shl 20
+    private const val STALL_MS = 15_000L
   }
 }

@@ -16,7 +16,10 @@ comp1337 downloads and runs the model server itself:
    click Download (or **Download now** in the settings).
 2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
    26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
-   refuses either unless its size and SHA-256 match the pin. Files land
+   refuses either unless its size and SHA-256 match the pin. It fetches
+   each file in 16 MiB pieces over 8 connections at once, since one
+   connection to Hugging Face's CDN can be stuck at a fraction of the
+   line's speed; a piece that stalls for 15 s is fetched again. Files land
    under the IDE system folder, in `comp1337/`, under content-addressed
    names. After each install it deletes server builds and models that no
    current pin uses (older plugin versions' files, cancelled downloads);

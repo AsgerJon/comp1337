@@ -20,7 +20,7 @@ class InstallerTest {
 
   private val server = FakeModelServer()
   private val installer by lazy {
-    Installer(dir, Downloader(HttpClient.newHttpClient()))
+    Installer(dir, Downloader(HttpClient.newHttpClient(), 4, 1_000, 5_000))
   }
 
   @AfterTest
@@ -85,6 +85,8 @@ class InstallerTest {
       seen += done to total
     }
     val total = b.artifact.size + modelA.size
+    // The server archive reports first, from 0; then the model.
+    assertEquals(0L, seen.first().first)
     assertTrue(seen.all { it.second == total })
     assertEquals(total, seen.last().first)
     assertTrue(seen.any { it.first == b.artifact.size })

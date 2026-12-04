@@ -27,7 +27,10 @@ class ManagedSmokeTest {
       Downloader(
         HttpClient.newBuilder()
           .followRedirects(HttpClient.Redirect.NORMAL)
-          .build()
+          .build(),
+        8,
+        16L shl 20,
+        15_000,
       ),
     )
     val supervisor = ServerSupervisor(
