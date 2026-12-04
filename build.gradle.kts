@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.asgerjon"
-version = "0.2.0-rc0"
+version = "0.2.0"
 
 repositories {
   mavenCentral()
