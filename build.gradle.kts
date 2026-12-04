@@ -77,6 +77,9 @@ intellijPlatform {
           lasts across restarts until you resume.</li>
         <li>Applying settings starts the model with them right away, and
           a failed start has a Try Again button.</li>
+        <li>Faster managed downloads: files come in 16 MiB pieces over 8
+          connections at once, and a stalled piece is fetched again.
+          One connection to Hugging Face often gave about 1 MB/s.</li>
         <li>Managed mode: one-click download of a pinned, checksummed
           llama-server and Qwen2.5-Coder model, run on loopback.</li>
         <li>The managed server demands a fresh random API key per start

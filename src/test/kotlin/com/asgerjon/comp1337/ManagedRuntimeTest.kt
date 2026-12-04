@@ -79,7 +79,10 @@ class ManagedRuntimeTest {
         sha256(bytes),
       )
     }
-    val installer = Installer(dir, Downloader(HttpClient.newHttpClient()))
+    val installer = Installer(
+      dir,
+      Downloader(HttpClient.newHttpClient(), 4, 1_000, 5_000),
+    )
     val supervisor = ServerSupervisor(
       { argv, _, _ ->
         launches += argv
