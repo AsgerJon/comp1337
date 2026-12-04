@@ -27,6 +27,13 @@ import java.util.concurrent.atomic.AtomicReference
  * The calling thread reports progress, abandons stalled connections, and
  * on any failure or cancellation stops the workers and waits for them
  * before it returns, so no thread outlives the download.
+ *
+ * Where [Artifact.url] redirects (Hugging Face to its CDN, GitHub to its
+ * storage), the redirect is followed once, before the pieces, and every
+ * piece goes to where it led: one request to the site per download, not
+ * one per piece. Such addresses are signed and expire, so a 403 from
+ * one counts as a failed try and looks the address up again, once for
+ * all workers that hit the same expired address.
  */
 class PieceDownload(
   private val http: HttpClient,
@@ -37,6 +44,7 @@ class PieceDownload(
   private val stallMs: Long,
 ) {
   private val clock = Ticker { System.currentTimeMillis() }
+  private val original = URI.create(artifact.url)
   private val name = artifact.fileName
   private val pieces =
     ((artifact.size + pieceBytes - 1) / pieceBytes).toInt()
@@ -45,6 +53,9 @@ class PieceDownload(
   private val open = ConcurrentHashMap<Int, OpenRange>()
 
   private val failure = AtomicReference<Throwable?>()
+
+  /** Where the pieces are fetched from; see the class comment. */
+  private val target = AtomicReference<URI>()
 
   @Volatile
   private var stopped = false
@@ -57,6 +68,7 @@ class PieceDownload(
   fun run(progress: ByteProgress) {
     // Start empty; every piece writes its own part of the file.
     Files.write(to, ByteArray(0))
+    target.set(lookUp())
     val workers = ArrayList<Thread>()
     for (id in 0 until minOf(connections, pieces)) {
       val worker = Thread(Runnable { work(id) }, "comp1337 download $id")
@@ -75,6 +87,36 @@ class PieceDownload(
     }
     failure.get()?.let { throw it }
     progress.bytes(done.get())
+  }
+
+  /**
+   * Asks [Artifact.url] for its first byte, following any redirect, and
+   * returns where the answer came from.
+   */
+  private fun lookUp(): URI {
+    val request = HttpRequest.newBuilder(original)
+      .header("Range", "bytes=0-0")
+      .timeout(Duration.ofMillis(stallMs))
+      .build()
+    val response = try {
+      http.send(request, HttpResponse.BodyHandlers.discarding())
+    } catch (e: IOException) {
+      throw Comp1337Exception("Cannot reach ${artifact.url}: $e", e)
+    }
+    val status = response.statusCode()
+    if (status != 206) {
+      throw Comp1337Exception("Download of $name failed: HTTP $status")
+    }
+    return response.uri()
+  }
+
+  /**
+   * Looks the address up again after [expired] was refused, unless
+   * another worker already replaced it.
+   */
+  @Synchronized
+  private fun refresh(expired: URI) {
+    if (target.get() == expired) target.set(lookUp())
   }
 
   private fun anyAlive(workers: List<Thread>): Boolean {
@@ -118,7 +160,8 @@ class PieceDownload(
    */
   private fun fetch(id: Int, start: Long, end: Long): IOException? {
     var written = 0L
-    val request = HttpRequest.newBuilder(URI.create(artifact.url))
+    val uri = target.get()
+    val request = HttpRequest.newBuilder(uri)
       .header("Range", "bytes=$start-${end - 1}")
       .timeout(Duration.ofMillis(stallMs))
       .build()
@@ -128,6 +171,10 @@ class PieceDownload(
       response.body().use { input ->
         val status = response.statusCode()
         if (status / 100 == 5) throw IOException("HTTP $status")
+        if (status == 403 && uri != original) {
+          refresh(uri)
+          throw IOException("HTTP 403; the signed address expired")
+        }
         if (status != 206) {
           throw Comp1337Exception("Download of $name failed: HTTP $status")
         }

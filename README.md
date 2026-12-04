@@ -19,7 +19,10 @@ comp1337 downloads and runs the model server itself:
    refuses either unless its size and SHA-256 match the pin. It fetches
    each file in 16 MiB pieces over 8 connections at once, since one
    connection to Hugging Face's CDN can be stuck at a fraction of the
-   line's speed; a piece that stalls for 15 s is fetched again. Files land
+   line's speed; a piece that stalls for 15 s is fetched again. It asks
+   GitHub or Hugging Face once where the file is (they redirect to their
+   CDNs) and fetches every piece from there, so a download costs those
+   sites one request, not one per piece. Files land
    under the IDE system folder, in `comp1337/`, under content-addressed
    names. After each install it deletes server builds and models that no
    current pin uses (older plugin versions' files, cancelled downloads);

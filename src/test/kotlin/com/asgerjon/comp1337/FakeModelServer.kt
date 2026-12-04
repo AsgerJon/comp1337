@@ -65,6 +65,9 @@ class FakeModelServer : AutoCloseable {
 
     /** Ignores the range and sends the whole file with 200. */
     WHOLE,
+
+    /** Answers 403, as an expired signed address does. */
+    FORBIDDEN,
   }
 
   @Volatile var status: Int = 200
@@ -80,6 +83,15 @@ class FakeModelServer : AutoCloseable {
 
   private var atOnce = 0
   val routes: MutableMap<String, Reply> = ConcurrentHashMap()
+
+  /**
+   * Redirects by path, like a site sending downloads to its CDN: each
+   * answer points at the target with a fresh "?sig=N", as signed
+   * addresses do.
+   */
+  val redirects: MutableMap<String, String> = ConcurrentHashMap()
+
+  private var signatures = 0
 
   /**
    * Faults for range requests, by "path@start": each request for that
@@ -123,6 +135,13 @@ class FakeModelServer : AutoCloseable {
         body,
       )
       Thread.sleep(delayMs)
+      val to = redirects[path]
+      if (to != null) {
+        val sig = synchronized(this) { ++signatures }
+        it.responseHeaders.add("Location", url("$to?sig=$sig"))
+        it.sendResponseHeaders(302, -1)
+        return
+      }
       val r = routes[path] ?: Reply(
         status,
         reply.encodeToByteArray(),
@@ -146,9 +165,15 @@ class FakeModelServer : AutoCloseable {
     this.faults["$path@$start"] = ArrayDeque(faults.toList())
   }
 
+  /** Queues [faults] for the one-byte lookups ("bytes=0-0") of [path]. */
+  fun faultLookup(path: String, vararg faults: Fault) {
+    this.faults["$path@lookup"] = ArrayDeque(faults.toList())
+  }
+
   /** The range requests seen for [path] starting at [start]. */
   fun rangeRequests(path: String, start: Long): Int = requests.count {
-    it.path == path && it.range?.startsWith("bytes=$start-") == true
+    it.path == path && it.range != LOOKUP &&
+      it.range?.startsWith("bytes=$start-") == true
   }
 
   private fun serveRange(
@@ -158,14 +183,14 @@ class FakeModelServer : AutoCloseable {
     header: String,
   ) {
     val (a, b) = header.removePrefix("bytes=").split("-").map { it.toInt() }
-    val fault = synchronized(faults) {
-      faults["$path@$a"]?.removeFirstOrNull()
-    }
+    val key = if (header == LOOKUP) "$path@lookup" else "$path@$a"
+    val fault = synchronized(faults) { faults[key]?.removeFirstOrNull() }
     val slice = whole.copyOfRange(a, b + 1)
     try {
       when (fault) {
         Fault.UNAVAILABLE -> x.sendResponseHeaders(503, -1)
         Fault.MISSING -> x.sendResponseHeaders(404, -1)
+        Fault.FORBIDDEN -> x.sendResponseHeaders(403, -1)
         Fault.WHOLE -> {
           x.sendResponseHeaders(200, whole.size.toLong())
           x.responseBody.write(whole)
@@ -245,5 +270,10 @@ class FakeModelServer : AutoCloseable {
   override fun close() {
     server.stop(0)
     pool.shutdownNow()
+  }
+
+  companion object {
+    /** The range a download asks for first, to find the file. */
+    const val LOOKUP: String = "bytes=0-0"
   }
 }
