@@ -79,9 +79,12 @@ A suggestion can be taken whole or a piece at a time:
   the key. Give the action another key in **Settings | Keymap**; every
   key in the table can be changed there.
 - The [Try it](#try-it) field in the settings takes the same keys.
-- **Your history only learns from Tab.** A suggestion taken whole is
-  recorded as kept. Pieces taken by the word or by the line are not;
-  if you take the rest with Tab, that rest is recorded.
+- **Pieces count for your history like Tab does.** Words and lines
+  you take are recorded by the same rules as a whole suggestion.
+  Pieces taken one after the other from the same suggestion, and a
+  Tab for what is left, make one history entry holding exactly the
+  text you took. What you type yourself in between is never part of
+  an entry; it ends one and the next piece starts another.
 
 ## The settings page
 
@@ -444,8 +447,10 @@ the prompt, and llama-server caches it.
 - **Undone** with Undo: recorded as undone, never shown to the model (a
   code model imitates what it sees, so showing it would backfire).
 - **Edited or deleted by hand** within the keep time: not recorded.
-- **Taken a word or a line at a time**: those pieces are not recorded.
-  Only what Tab inserts is, so after a few pieces that is the rest.
+- **Taken a word or a line at a time**: the same rules, for the text
+  you took. Pieces taken one after the other from one suggestion are
+  one entry; an Undo of any of them makes that entry undone, and text
+  you typed yourself between pieces is in no entry.
 
 Each entry is one JSON line in `history.jsonl` in the IDE system
 folder, under `comp1337/`: the time, file, model, up to 1500 characters

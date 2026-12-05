@@ -71,6 +71,10 @@ connections instead of one. The README describes all of it under
 
 ### Changed
 
+- **Words and lines count for your history.** A suggestion taken a
+  word or a line at a time is recorded like one taken with Tab, as one
+  entry holding the text you took. Before, only what Tab inserted was
+  recorded, so after a few pieces that was just the rest.
 - **Pause replaces the Enable box.** If you had comp1337 turned off,
   it now shows as Paused, and Resume turns it on. Turning it off used
   to leave llama-server running until the IDE closed; pausing stops

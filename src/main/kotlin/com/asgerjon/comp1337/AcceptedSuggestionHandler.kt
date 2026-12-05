@@ -22,6 +22,8 @@ class AcceptedSuggestionHandler : InlineCompletionInsertHandler {
       environment.insertedRange,
       environment.file.name,
       environment.file.project,
+      // Without a request there is nothing for earlier pieces to match.
+      environment.request ?: Any(),
     )
   }
 }

@@ -132,6 +132,8 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/Comp1337StatusWidget*",
   "com/asgerjon/comp1337/PasswordSafeTokenStore*",
   "com/asgerjon/comp1337/AcceptLine*",
+  "com/asgerjon/comp1337/AcceptChain*",
+  "com/asgerjon/comp1337/PieceUpdates*",
   // The settings page: every class in the ui package.
   "com/asgerjon/comp1337/ui/*",
 )

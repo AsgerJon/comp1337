@@ -53,6 +53,19 @@ class FeedbackLedgerTest {
   }
 
   @Test
+  fun aWithdrawnSuggestionIsNeverRecorded() {
+    val piece = ledger.accepted("xSUGy", 1, 3, "f", "m", 0) { "SU" }
+    val other = ledger.accepted("xSUGy", 3, 4, "f", "m", 0) { "G" }
+    assertTrue(ledger.withdraw(piece))
+    assertEquals(1, ledger.waiting())
+    assertFalse(ledger.withdraw(piece))
+    assertFalse(ledger.undone(piece))
+    assertEquals(1, ledger.judgeDue())
+    assertEquals(listOf("G"), log.entries().map { it.suggestion })
+    assertFalse(ledger.withdraw(other))
+  }
+
+  @Test
   fun anUndoRecordsANegativeAtOnce() {
     val entry = ledger.accepted("xSUGy", 1, 4, "f", "m", 10_000) { "SUG" }
     assertTrue(ledger.undone(entry))

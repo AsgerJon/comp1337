@@ -2,7 +2,9 @@ package com.asgerjon.comp1337
 
 /**
  * Turns accepted suggestions into history entries. Only suggestions are
- * ever recorded, never what the user types:
+ * ever recorded, never what the user types. A suggestion taken a word or
+ * a line at a time is accepted piece by piece; the caller joins pieces
+ * that follow each other into one acceptance with [withdraw].
  * - undone with Undo: recorded at once as [FeedbackLabel.UNDONE];
  * - exactly as inserted when the keep time ends: [FeedbackLabel.ACCEPTED];
  * - edited or deleted by hand in the meantime: dropped, since part of it
@@ -54,6 +56,14 @@ class FeedbackLedger(
     write(FeedbackLabel.UNDONE, entry)
     return true
   }
+
+  /**
+   * Forgets [entry] without recording anything, as when a longer
+   * acceptance that includes it takes its place. Returns false if it
+   * was already judged or dropped.
+   */
+  @Synchronized
+  fun withdraw(entry: PendingFeedback): Boolean = pending.remove(entry)
 
   /** How many suggestions still wait to be checked. */
   @Synchronized
