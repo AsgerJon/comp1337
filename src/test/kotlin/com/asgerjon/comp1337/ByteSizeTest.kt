@@ -41,6 +41,14 @@ class ByteSizeTest {
   }
 
   @Test
+  fun noSizeIsTooBig() {
+    assertEquals(
+      listOf("2904541996 GB", "9223372037 GB"),
+      texts(2_904_541_995_764_922_664, Long.MAX_VALUE),
+    )
+  }
+
+  @Test
   fun progressIsInWholeMegabytes() {
     assertEquals("0 of 1 MB", ByteSize.progress(999_999, 1_999_999))
     assertEquals(

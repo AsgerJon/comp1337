@@ -187,6 +187,9 @@ pitest {
   junit5PluginVersion = "1.2.3"
   targetClasses = setOf("com.asgerjon.comp1337.*")
   excludedClasses = ideGlue.map { it.replace('/', '.') }.toSet()
+  // The fuzz tests try thousands of inputs each; running them for every
+  // mutant would take hours and kill nothing the other tests do not.
+  excludedTestClasses = setOf("com.asgerjon.comp1337.FuzzTest")
   mutators = setOf("STRONGER")
   threads = 8
   mutationThreshold = 100

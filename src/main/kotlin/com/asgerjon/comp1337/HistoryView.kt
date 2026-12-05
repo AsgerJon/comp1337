@@ -1,9 +1,9 @@
 package com.asgerjon.comp1337
 
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 
 /** How the settings page words the history. */
 object HistoryView {
@@ -11,16 +11,13 @@ object HistoryView {
 
   /**
    * [time], recorded as an ISO instant, as a date and time in [zone].
-   * Anything else (an imported entry may carry any text) is returned
-   * as it is.
+   * Anything else is returned as it is: an imported entry may carry any
+   * text there, or an instant too far off to be a date in [zone].
    */
-  fun time(time: String, zone: ZoneId): String {
-    val instant = try {
-      Instant.parse(time)
-    } catch (e: DateTimeParseException) {
-      return time
-    }
-    return FORMAT.format(instant.atZone(zone))
+  fun time(time: String, zone: ZoneId): String = try {
+    FORMAT.format(Instant.parse(time).atZone(zone))
+  } catch (e: DateTimeException) {
+    time
   }
 
   /** The first line of [suggestion] and how many more lines follow. */

@@ -3,6 +3,7 @@ package com.asgerjon.comp1337
 import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.UnknownHostException
 
 /**
  * Validated, immutable snapshot of [Comp1337Settings.State]. Building one
@@ -171,15 +172,23 @@ data class CompletionConfig(
       if (host.equals("localhost", ignoreCase = true)) return true
       // URI only yields a host containing ':' for a bracketed literal it
       // has already validated, and getByName never resolves a literal.
+      // It does look up the network interface that a literal may name
+      // after a '%', and raises when there is none of that name.
       if (host.contains(':')) {
-        return InetAddress.getByName(host).isLoopbackAddress
+        return try {
+          InetAddress.getByName(host).isLoopbackAddress
+        } catch (e: UnknownHostException) {
+          false
+        }
       }
       // URI treats any dotted run of 1-3 digit groups as IPv4 and only
       // returns it as a host if it is a valid quad of 0..255 values.
-      // Anything else here is a host name ("127.0.0.a", "127.0000.0.1")
-      // that the HTTP client would resolve via DNS, so it is refused.
+      // Anything else here is a host name ("127.0.0.a", "127.0000.0.1",
+      // or "127." with nothing after the dot, which URI lets through as
+      // a name) that the HTTP client would resolve via DNS, so it is
+      // refused.
       for (octet in host.split('.')) {
-        if (octet.length > 3) return false
+        if (octet.isEmpty() || octet.length > 3) return false
         for (c in octet) {
           if (DIGITS.indexOf(c) < 0) return false
         }

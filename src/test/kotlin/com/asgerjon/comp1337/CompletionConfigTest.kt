@@ -309,6 +309,11 @@ class CompletionConfigTest {
       "http://0127.0.0.1" to "0127.0.0.1",
       "http://127.0.0.1.example" to "127.0.0.1.example",
       "http://127.example" to "127.example",
+      // Found by the fuzz tests: not an address, so Java asks DNS.
+      "http://127." to "127.",
+      "http://127.:1234/v1" to "127.",
+      "http://127" to "127",
+      "http://1." to "1.",
     )
     for ((endpoint, host) in cases) {
       assertEquals(
@@ -317,6 +322,16 @@ class CompletionConfigTest {
         endpoint,
       )
     }
+  }
+
+  @Test
+  fun anAddressOnAnInterfaceThatIsNotThereIsNotLoopback() {
+    // A '%' in an IPv6 address names a network interface; the fuzz
+    // tests found that an unknown one made the check blow up.
+    assertEquals(
+      notLoopback("::1%nosuchinterface0"),
+      CompletionConfig.endpointProblem("http://[::1%nosuchinterface0]:80"),
+    )
   }
 
   @Test

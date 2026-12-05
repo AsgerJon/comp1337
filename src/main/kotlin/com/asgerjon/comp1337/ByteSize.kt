@@ -21,10 +21,15 @@ object ByteSize {
   fun progress(done: Long, total: Long): String =
     "${done / MB} of ${total / MB} MB"
 
-  /** [bytes] in [unit]s: one decimal below ten, none from ten up. */
+  /**
+   * [bytes] in [unit]s: one decimal below ten, none from ten up. The
+   * whole units and the rest are rounded apart, so no size is too big.
+   */
   private fun scaled(bytes: Long, unit: Long): String {
-    val tenths = (bytes * 10 + unit / 2) / unit
+    val whole = bytes / unit
+    val rest = bytes % unit
+    val tenths = whole * 10 + (rest * 10 + unit / 2) / unit
     if (tenths < 100) return "${tenths / 10}.${tenths % 10}"
-    return ((bytes + unit / 2) / unit).toString()
+    return (whole + (rest + unit / 2) / unit).toString()
   }
 }

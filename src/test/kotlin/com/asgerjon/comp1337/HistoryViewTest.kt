@@ -28,6 +28,14 @@ class HistoryViewTest {
   }
 
   @Test
+  fun anInstantTooFarOffForADateIsShownAsItIs() {
+    val last = "+1000000000-12-31T23:59:59.999999999Z"
+    assertEquals(last, HistoryView.time(last, ZoneOffset.UTC))
+    val first = "-1000000000-01-01T00:00:00Z"
+    assertEquals(first, HistoryView.time(first, ZoneId.of("+18:00")))
+  }
+
+  @Test
   fun theSummaryIsTheFirstLineAndACount() {
     assertEquals("return x", HistoryView.summary("return x"))
     assertEquals("a = 1", HistoryView.summary("\n  a = 1  \n"))
