@@ -66,48 +66,35 @@ intellijPlatform {
       untilBuild = provider { null }
     }
     changeNotes = """
+      <p><b>0.3.0</b>, the first feature update:</p>
       <ul>
-        <li>A new settings page. At the top the models, each with its
-          download state, where it is saved, and its own Download,
-          Cancel and Remove. Then the status in plain words, with a
-          Pause button and a field to try completions in. Then your
-          history as a list you can look at, edit, delete, import and
-          export.</li>
-        <li>Pause stops llama-server at once and frees its memory, and
-          lasts across restarts until you resume.</li>
-        <li>Applying settings starts the model with them right away, and
-          a failed start has a Try Again button.</li>
-        <li>Faster managed downloads: files come in 16 MiB pieces over 8
-          connections at once, and a stalled piece is fetched again.
-          One connection to Hugging Face often gave about 1 MB/s. The
-          file is looked up once, and the pieces come from the CDN.</li>
-        <li>Managed mode: one-click download of a pinned, checksummed
-          llama-server and Qwen2.5-Coder model, run on loopback.</li>
-        <li>The managed server demands a fresh random API key per start
-          (passed by environment, not command line) and has /slots, the
-          web UI and cross-origin requests turned off.</li>
-        <li>External mode: optional API token, sent as a Bearer token and
-          kept in the IDE password storage.</li>
-        <li>A plugin icon: the crystal ball that sees your next line, in
-          a beret and an orange tie.</li>
-        <li>Downloads of older pins are deleted after each install, and
-          Settings has a Delete downloaded files button.</li>
-        <li>External mode is marked as advanced, with a setup guide linked
-          from the settings page and from its error notices.</li>
-        <li>Status bar indicator: ready, thinking, downloading, error,
-          with the reason in its tooltip.</li>
-        <li>Suggestions are cut at the end of the function around the
-          caret, and lose a line cut off by the token limit.</li>
-        <li>Accepted suggestions are kept locally and shown to the model
-          in front of every prompt; managed models get their full 32k
-          context for it.</li>
-        <li>Fix the prompt being split one character before the caret.</li>
-        <li>Debounce typing; stale requests are cancelled, not logged.</li>
-        <li>Refuse non-loopback endpoints; validate all settings.</li>
-        <li>Warn once per distinct failure instead of failing silently.</li>
-        <li>FIM templates for Qwen, StarCoder2, Code Llama, DeepSeek and
-          Codestral; trim text that repeats what follows the caret.</li>
+        <li><b>A new settings page</b> in three parts: Models, Status
+          and Your History.</li>
+        <li><b>Models</b>: each one on its own line with whether it is
+          downloaded, where it is saved, and its own Download, Cancel
+          and Remove.</li>
+        <li><b>Status</b> in plain words: Running, Starting,
+          Downloading, Waiting for a download, Running slowly, Problem
+          or Paused, with the reason and the button that fits.</li>
+        <li><b>Pause</b> stops llama-server at once, frees its memory,
+          and lasts across restarts until you resume. It replaces the
+          Enable box.</li>
+        <li><b>Try it</b>: a field on the settings page where you type
+          and see suggestions, accepted with Tab. Nothing typed there
+          is recorded.</li>
+        <li><b>Your history</b> as a list you can look at, edit,
+          delete from, import and export.</li>
+        <li><b>Faster downloads</b>: in pieces over 8 connections at
+          once, and a stalled piece is fetched again.</li>
+        <li>Apply starts the model with the new settings right away,
+          and a failed start has a Try Again button.</li>
       </ul>
+      <p>
+        The details, and earlier versions, are in the
+        <a
+          href="https://github.com/AsgerJon/comp1337/blob/main/CHANGELOG.md"
+        >change log</a>.
+      </p>
     """.trimIndent()
   }
   pluginVerification {

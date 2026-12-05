@@ -1,0 +1,194 @@
+# Change log
+
+What users of comp1337 will notice, newest version first. A version
+goes out three times: as `-devN` on the Marketplace's `dev` channel, as
+`-rcN` on its `rc` channel, and then as the release on the stable
+channel. Only releases are listed here.
+
+## 0.3.0 (not released yet)
+
+The first feature update. The settings page is new from top to bottom,
+comp1337 can be paused, models are downloaded and removed one by one,
+your history can be seen and managed, and downloads use eight
+connections instead of one. The README describes all of it under
+[The settings page](README.md#the-settings-page).
+
+### Added
+
+- **A new settings page** (Settings | Tools | comp1337) in three parts,
+  Models, Status and Your History, with the settings for an external
+  server and the tuning numbers folded away under them.
+- **Models, one line each.** Every managed model shows whether it is
+  downloaded and the full path where its file is, or will be, saved.
+  The path can be selected and copied, and **Open folder** shows the
+  file in the file manager. Radio buttons pick the model to run. The
+  list is greyed out in external mode.
+- **Download, Cancel and Remove per model.** Each line has its own
+  button. A download can be cancelled from the settings page.
+  **Remove...** deletes one model after an "Are you sure", and stops
+  llama-server only if it is running that model. Before, the only
+  choice was to delete every download.
+- **The status in plain words.** One large coloured word, Running,
+  Starting, Downloading, Waiting for a download, Running slowly,
+  Problem or Paused, with the reason under it and the button that
+  fits: Download with its size, Try Again, Pause or Resume.
+- **Pause and Resume.** Pause stops all requests and stops
+  llama-server at once, which frees its memory and the graphics card.
+  It lasts across IDE restarts until you resume.
+- **Try Again.** After a problem, such as llama-server failing to
+  start, one click tries again. Before, a failed start was only
+  retried after a settings change or a reinstall.
+- **Try it.** A small editor on the settings page: type, see the
+  suggestion in grey, accept it with Tab, as in a real editor. Nothing
+  typed or accepted there is recorded.
+- **Your history as a list.** How many suggestions are kept and
+  undone, how much disk they take, how many the model is shown right
+  now, and every entry with its time, file, result and first line.
+- **View and edit a history entry.** The code before the suggestion,
+  the suggestion and the code after it, all three editable, and
+  whether the entry counts as kept. Turn a suggestion into what you
+  would have written, and the model is shown that instead.
+- **Delete single history entries**, not only the whole history.
+- **Import and export the history**, to move it to another machine or
+  to seed it with examples written by hand. Import adds entries as the
+  newest, skips those you already have, and refuses a file as a whole
+  if any line in it is not a history entry.
+- **Downloads in pieces over 8 connections.** Files are fetched as
+  16 MiB pieces over up to 8 connections at once, since one connection
+  to a content network can be stuck far below the line's speed. In one
+  test a single connection to Hugging Face gave between 1 and 50 MB/s
+  and eight together about 90 MB/s. A piece that stalls for 15 seconds
+  or breaks off is fetched again, up to 4 times. GitHub and Hugging
+  Face are asked once per download where the file is; the pieces come
+  from their content networks.
+- **This change log**, and a README that starts with Getting started
+  and describes every part of the settings page.
+
+### Changed
+
+- **Pause replaces the Enable box.** If you had comp1337 turned off,
+  it now shows as Paused, and Resume turns it on. Turning it off used
+  to leave llama-server running until the IDE closed; pausing stops
+  it.
+- **External mode is a tick box**, "Use my own server instead of the
+  models above", under External Server (Advanced), in place of the
+  Mode list. Your choice carries over.
+- **Keep time and History (characters) moved** to Fine Tuning
+  (Advanced), with the other numbers.
+- **Apply starts the model at once** with the new settings and warms
+  it up, so the status shows right away whether they work. Before,
+  they took effect with the next keystroke.
+- **Delete downloaded files is now Remove All Downloads...**, next to
+  the Remove button of each model. Both ask first.
+- **The settings page follows what happens** while it is open:
+  download progress, a cancelled or failed download, the model
+  starting once its download is done, and new history entries.
+- **Cancelling a download** takes effect within a fraction of a
+  second, also on a stalled connection.
+- **A downloaded file is checked as a whole** against its pinned
+  SHA-256 once all pieces are there, before it is put in place.
+- **Sizes read in the unit that fits**: the 0.5B model is listed as
+  531 MB, not 0.5 GB.
+- **Status bar**: `○` now means paused, not off, and the tooltip words
+  follow the settings page.
+- **Three boxes were renamed**: Use the graphics card, Record the
+  suggestions I accept, Show the model what I kept.
+
+### Fixed
+
+- **An endpoint of `127.` with nothing after the dot was accepted as
+  this machine.** It is not an address: Java treats it as a host name
+  and asks DNS for it. On a network whose DNS answers made-up names,
+  completions could have been sent off the machine. It is now refused
+  like every other host name. Reaching it took typing exactly that as
+  the endpoint in external mode; the new fuzz tests found it.
+- An endpoint with an IPv6 address that names a network interface the
+  machine does not have, such as `[::1%eth9]`, made comp1337 fail with
+  an internal error instead of refusing the endpoint.
+- Clicking **Apply** while llama-server was still loading a model
+  froze the settings dialog until loading had finished or failed.
+
+### Internal
+
+- The settings page is in a new `ui` package of thin classes; what it
+  shows and decides (download states, the pause, history changes,
+  wording) is in classes under the same gates as before: 100% line
+  and branch coverage, and no surviving mutant.
+- **Fuzz tests.** Fifteen tests throw 2,000 stupid inputs each, and
+  1.5 million in a long run, at everything a user, a file or a model
+  server can reach: settings, endpoints, tokens, server replies,
+  history files, the code around the caret. The rule they check:
+  whatever comes in, the answer is a result or a notice, never an
+  internal error, and the history file stays whole. Their first runs
+  found the two endpoint bugs above.
+- The history file is rewritten through a sibling file that replaces
+  it in one step, so a crash leaves the old history.
+
+## 0.2.0 - 2026-12-04
+
+The first release on the JetBrains Marketplace, after `0.2.0-dev0` and
+`0.2.0-rc0` on 2026-11-30. Everything since 0.1.0:
+
+### Added
+
+- **Managed mode**, the default: after one click comp1337 downloads a
+  pinned llama.cpp `llama-server` build and a pinned Qwen2.5-Coder
+  model (0.5B, 1.5B or 7B), checks both against SHA-256 hashes, runs
+  the server on loopback and stops it when the IDE exits. For Linux,
+  Windows and macOS, on the graphics card (Vulkan or Metal) or the
+  CPU.
+- **A locked-down managed server**: a fresh random API key for every
+  start, handed over by environment variable and not on the command
+  line; `/slots`, the web UI and cross-origin requests turned off;
+  inherited `LLAMA_*` variables dropped.
+- **Your history in every prompt**: suggestions you accept and keep
+  are stored on your machine and shown to the model in front of every
+  request, so it leans toward how you write. No training. Undone
+  suggestions are recorded but never shown. Managed models get their
+  full context for it (32k tokens; 16k for 7B).
+- **A status bar indicator**: ready, thinking, downloading or failing,
+  with the reason in its tooltip.
+- **Suggestions that stop where they should**: cut at the end of the
+  function around the caret, using the IDE's own parser; a line cut
+  off by the token limit is dropped; text that repeats what follows
+  the caret is trimmed.
+- **The current line instead of a timeout**: llama-server gets half
+  the timeout as its limit and returns what it has by then.
+- **A warm start**: the model is warmed up when the IDE starts, with
+  the code around your caret, and requests get three times the timeout
+  for the first minute after a start.
+- **An API token for external mode**, sent as a Bearer token and kept
+  in the IDE's password storage. External mode is marked as advanced,
+  with a setup guide linked from the settings and from its error
+  notices.
+- **FIM templates** for Qwen, StarCoder2, Code Llama, DeepSeek and
+  Codestral.
+- **Download clean-up**: files of older pins are deleted after each
+  install, and the settings have a Delete downloaded files button.
+- **A plugin icon**: the crystal ball that sees your next line, in a
+  beret and an orange tie.
+- **A disclaimer, a limitation of liability and a license notice.**
+
+### Changed
+
+- comp1337 registers as the first inline completion provider, so
+  JetBrains' bundled Full Line completion no longer answers in its
+  place.
+- Typing is debounced, and a newer keystroke cancels the request in
+  flight.
+- Only loopback endpoints are accepted, and every setting is checked.
+- Each distinct failure is reported once, and so is the recovery,
+  instead of failing silently.
+- Installing, updating and uninstalling always restart the IDE, so
+  nothing of an old copy stays running.
+
+### Fixed
+
+- The prompt was split one character before the caret.
+
+## 0.1.0
+
+The first version, written by Mistral on 2026-11-27 and never
+published: ghost-text completions from a model server you run yourself
+on loopback (LM Studio, Ollama or llama-server), a settings page and a
+warm-up at startup.

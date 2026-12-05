@@ -5,6 +5,250 @@ IDEs from a fill-in-the-middle (FIM) model running on your own machine.
 Suggestions render as ghost text and accept with Tab. Your code never
 leaves the machine: completions only ever go to a loopback server.
 
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
+## Contents
+
+- [Getting started](#getting-started)
+- [The settings page](#the-settings-page)
+  - [Models](#models)
+  - [Status](#status)
+  - [Pause and Resume](#pause-and-resume)
+  - [Try it](#try-it)
+  - [Your History](#your-history)
+  - [External Server and Fine Tuning](#external-server-and-fine-tuning)
+- [Two ways to run the model](#two-ways-to-run-the-model)
+  - [Managed mode](#managed-mode-default)
+  - [How downloads work](#how-downloads-work)
+  - [External mode](#external-mode)
+- [Your history in every prompt](#your-history-in-every-prompt)
+- [How completions work](#how-completions-work)
+- [Settings](#settings)
+- [Compatibility](#compatibility)
+- [License and disclaimer](#license-and-disclaimer)
+- [Build and test](#build-and-test)
+- [Releasing](#releasing)
+
+## Getting started
+
+1. Install **comp1337** from **Settings | Plugins | Marketplace** and
+   restart the IDE.
+2. Open **Settings | Tools | comp1337**. The Status block says
+   **Waiting for a download** and has a **Download 1.7 GB** button: the
+   default model, Qwen2.5-Coder 1.5B, and llama-server, the program
+   that runs it. Nothing is downloaded before you click. (A notice in
+   the IDE offers the same download.)
+3. The model's line under Models counts up. When the download has been
+   checked and put in place, Status goes to **Starting** and then to
+   **Running**.
+4. Type in the **Try it** field on the same page, or in any editor. A
+   suggestion appears in grey; **Tab** accepts it.
+
+No account, no key and no configuration are needed. On a machine
+without a graphics card, use Qwen2.5-Coder 0.5B instead: click
+**Download** on its line, select it and click **Apply**.
+
+## The settings page
+
+Everything is on one page, **Settings | Tools | comp1337**; a click on
+`comp1337` in the status bar opens it. From the top it has
+**Models**, **Status** and **Your History**, and, folded away at the
+bottom, **External Server (Advanced)** and **Fine Tuning (Advanced)**.
+
+The page has two kinds of controls:
+
+- **Buttons act at once.** Download, Cancel, Remove, Pause, Resume,
+  Try Again and the history buttons do their work when you click them.
+  They do not wait for Apply, and closing the dialog with Cancel does
+  not undo them.
+- **Choices wait for Apply.** The selected model, the graphics card
+  box, the two history boxes and everything in the advanced parts take
+  effect when you click **Apply** or **OK**. The model is then started
+  with the new settings right away, so the Status block tells you
+  whether they work.
+
+The page keeps itself current while it is open: download progress, the
+status and the history list all follow what happens.
+
+### Models
+
+The models comp1337 can download and run for you, one line each:
+
+| The line says | Meaning | Its button |
+| --- | --- | --- |
+| Not downloaded | not on this machine | **Download** |
+| 312 of 1646 MB, with a bar | being downloaded now | **Cancel** |
+| Downloaded | on this machine | **Remove...** |
+| Downloaded, in use | on this machine, and the one comp1337 runs | **Remove...** |
+
+- **Where it is saved.** Under each model is the full path of its
+  file, or "Will be saved to" and the path before it is downloaded.
+  You can select and copy it. **Open folder** shows a downloaded file
+  in your file manager.
+- **Download** fetches that model at once, whichever model is
+  selected, and llama-server with it if that is not here yet. The
+  numbers on the line count both. See
+  [How downloads work](#how-downloads-work).
+- **Cancel** stops the download within a fraction of a second and
+  leaves nothing half-written behind. A cancelled download starts from
+  the beginning next time.
+- **Remove...** asks "Are you sure", then deletes that model's file
+  and nothing else. If llama-server is running that model, it is
+  stopped first. You can download the model again later.
+- **Remove All Downloads...** asks, then stops llama-server and
+  deletes it and every model. Your history and the server log stay.
+- **One thing at a time.** While a download runs, the other Download
+  and Remove buttons are greyed out until it is done or cancelled.
+- **The radio buttons** pick the model to run. Like every choice, the
+  pick takes effect on Apply. Picking a model that is not downloaded
+  is fine: Status then says Waiting for a download and offers it.
+- **Use the graphics card** runs the model on the GPU (Vulkan, or
+  Metal on macOS). Untick it to force the CPU.
+- The last line says whether **llama-server** itself is downloaded. It
+  comes with the first model and is shared by all of them.
+
+In external mode the whole block is greyed out and says so: your own
+server decides which model runs. Models you downloaded stay on disk.
+
+Downloads live in the IDE system folder, under `comp1337/`.
+Uninstalling the plugin does not delete them, so use
+**Remove All Downloads...** first, or delete that folder by hand.
+
+### Status
+
+One word in large type says what comp1337 is doing right now, with the
+reason in plain words under it:
+
+| Status | What it means | What you can do |
+| --- | --- | --- |
+| **Running** (green) | The model is loaded and answers. Under it: how long the last suggestion took, or that there was nothing to suggest. | **Pause** |
+| **Starting** (blue) | llama-server is loading the model, which takes a few seconds, or nothing has asked for a suggestion yet. | Wait, or **Pause** |
+| **Downloading** (blue) | The selected model is being downloaded; suggestions begin by themselves when it is done. | Wait, or **Cancel** on the model's line |
+| **Waiting for a download** (amber) | The selected model, or llama-server, is not on this machine. Nothing is downloaded without a click. | **Download**, with the size on the button |
+| **Running slowly** (amber) | The last request got no answer within the timeout. | Raise the timeout, pick a smaller model, or turn the graphics card on |
+| **Problem** (red) | Something failed. Under it is the exact reason: the end of llama-server's log and where the log is, an HTTP error, an unreachable server, a setting out of range. | Fix the cause, then **Try Again** |
+| **Paused** | You paused comp1337. Under it: whether the model is ready to start again. | **Resume** |
+
+- **Try Again** starts over after a problem: it forgets the failed
+  start and starts and warms up the model again. Before 0.3.0 a failed
+  start was only retried after a settings change or a reinstall.
+- A download of a model that is *not* the selected one does not change
+  the status: the selected model keeps running meanwhile, and the
+  download shows on its own line.
+- The status bar shows the same status as a symbol: `comp1337 ●`
+  running, `…` starting or thinking, `↓` waiting for a download or
+  downloading, `⚠` slow or a problem, `○` paused. Its tooltip has the
+  reason.
+
+### Pause and Resume
+
+**Pause** is the on and off switch; there is no separate Enable box.
+
+- It works at once: no more requests are made, and llama-server is
+  stopped, which frees its memory and the graphics card. In external
+  mode nothing more is sent to your server.
+- It lasts until you click **Resume**, also across IDE restarts. A
+  paused comp1337 does not start the model when the IDE starts.
+- While paused, comp1337 steps aside, so JetBrains' own Full Line
+  completion answers again if you have it.
+- A download that is running continues.
+- **Resume** starts llama-server again and warms the model up: Status
+  goes to Starting, then Running.
+
+### Try it
+
+A small editor in the Status block. Type in it and, after the same
+short pause as in a real editor, comp1337 shows its suggestion in grey
+at the caret. **Tab** accepts it; typing on or moving the caret
+dismisses it.
+
+- It asks the same model with the same settings and the same history
+  as a real editor, so it is the quick way to see whether comp1337
+  works, to compare models, and to see what a setting does. It uses
+  the settings as applied, so click **Apply** first if you changed any.
+- **Nothing you type or accept there is recorded** in your history.
+- One difference from a real editor: there the suggestion is cut where
+  the function around the caret ends, which needs a real file. In the
+  Try it field it is not, so a suggestion can run longer.
+- While comp1337 is paused, downloading or failing, the field shows no
+  suggestions; the status above it says why.
+
+### Your History
+
+comp1337 learns from what you keep: the suggestions you accepted and
+left alone are shown to the model in front of every request, so it
+leans toward how you write. How that works, and exactly what is
+recorded, is in
+[Your history in every prompt](#your-history-in-every-prompt). This
+part of the page is where you see and manage it.
+
+- **How much there is**, in one line, for example
+  `412 kept, 37 undone, 1.3 MB on disk. The model is shown the newest
+  96 kept.` The model is shown as many of the newest kept suggestions
+  as fit the history size under Fine Tuning.
+- **The list** has every entry, newest first: when, in which file,
+  whether it was kept or undone, and the first line of the suggestion
+  with how many more lines it has.
+
+| Button | What it does |
+| --- | --- |
+| **View and Edit...** | Opens the selected entry (so does a double-click): the code before the suggestion, the suggestion, the code after it, and a box for whether it counts as kept. **Save** puts your version in its place; the time, file and model stay. |
+| **Delete...** | Asks, then deletes the selected entries. Select several with Shift or Ctrl. |
+| **Import...** | Adds the entries of a file that Export wrote. |
+| **Export...** | Writes the whole history, kept and undone, to a file you choose. |
+| **Delete All...** | Asks, then deletes the whole history. |
+
+Ways to teach comp1337 with it:
+
+- **Delete** what you do not want copied. A suggestion you accepted
+  but would not write that way again keeps showing the model that
+  style until it is gone.
+- **Edit** an entry into what you would have written. The model is
+  shown your version from the next request on.
+- **Untick Kept** in the entry's window to keep an entry on record
+  without showing it to the model.
+- **Export** on one machine and **Import** on another to take your
+  style with you, or to share a team's.
+- **Write a file by hand** and import it, to start with examples of
+  your style before you have accepted anything. The format is under
+  [Your history in every prompt](#your-history-in-every-prompt).
+
+Import is careful:
+
+- Imported entries are added after yours, in the file's order, as the
+  newest. When not everything fits in a request, the newest are the
+  ones the model is shown.
+- An entry you already have, the same in every field, is skipped, so
+  importing the same file twice changes nothing.
+- If any line of the file is not a history entry, the whole file is
+  refused with the number of that line, and your history is not
+  touched.
+
+Two boxes under the list, both waiting for Apply:
+
+- **Record the suggestions I accept.** Off: nothing new is recorded.
+  What is already there stays and is still shown to the model.
+- **Show the model what I kept.** Off: the history stays on disk, and
+  keeps growing if the first box is on, but is left out of requests.
+
+If the history file cannot be read, this part says why in place of the
+numbers, and **Delete All...** starts a fresh one.
+
+### External Server and Fine Tuning
+
+Two parts at the bottom, folded away until you click their titles:
+
+- **External Server (Advanced)**: tick **Use my own server instead of
+  the models above** to make comp1337 talk to a model server you run
+  yourself, and fill in its address. See
+  [External mode](#external-mode). It opens by itself when external
+  mode is on.
+- **Fine Tuning (Advanced)**: the numbers. How long an accepted
+  suggestion must stay untouched to count as kept, how much history
+  goes in front of a request, how long a suggestion may be, how much
+  code around the caret is sent, the request timeout and the typing
+  pause. The defaults and ranges are under [Settings](#settings).
+
 ## Two ways to run the model
 
 ### Managed mode (default)
@@ -13,25 +257,20 @@ comp1337 downloads and runs the model server itself:
 
 1. On first use it shows a notification with **Download** and
    **Use my own server (advanced)**. Nothing is downloaded until you
-   click Download (or **Download** next to a model in the settings).
+   click Download, there or in the settings.
 2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
-   26 to 38 MB) from GitHub and the chosen model from Hugging Face, and
-   refuses either unless its size and SHA-256 match the pin. It fetches
-   each file in 16 MiB pieces over 8 connections at once, since one
-   connection to Hugging Face's CDN can be stuck at a fraction of the
-   line's speed; a piece that stalls for 15 s is fetched again. It asks
-   GitHub or Hugging Face once where the file is (they redirect to their
-   CDNs) and fetches every piece from there, so a download costs those
-   sites one request, not one per piece. Files land
-   under the IDE system folder, in `comp1337/`, under content-addressed
-   names. After each install it deletes server builds and models that no
-   current pin uses (older plugin versions' files, cancelled downloads);
-   models of the other current choices stay, so switching back is free.
+   13 to 38 MB) from GitHub and the chosen model from Hugging Face, and
+   refuses either unless it matches the pinned SHA-256; see
+   [How downloads work](#how-downloads-work). Files land under the IDE
+   system folder, in `comp1337/`, under content-addressed names. After
+   each install it deletes server builds and models that no current
+   pin uses (older plugin versions' files, cancelled downloads); models
+   of the other current choices stay, so switching back is free.
 3. It starts `llama-server` on a free loopback port, waits for
-   `/health`, and stops it when the IDE exits. A server that fails to
-   start is reported once (with the tail of its log) and not retried
-   until you click **Try Again** in the settings, change the settings
-   or reinstall.
+   `/health`, and stops it when the IDE exits or you pause. A server
+   that fails to start is reported once (with the tail of its log) and
+   not retried until you click **Try Again** in the settings, change
+   the settings or reinstall.
 
 The server is locked down so other users and processes on the machine,
 and web pages in your browser, cannot use it or watch your code go by:
@@ -57,18 +296,47 @@ and web pages in your browser, cannot use it or watch your code go by:
 
 All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
 
-**Disk space:** the settings page lists every model with where it is
-saved and a **Remove...** button, and **Remove All Downloads...** stops
-the server and removes it and every model (your history stays). Each
-asks "Are you sure" first. Uninstalling the plugin does not delete the
-downloads, so remove them first, or delete the `comp1337` folder in
-the IDE system folder by hand.
 Qwen2.5-Coder 3B is left out because of its research-only license.
 
 Builds exist for Linux and Windows (x64 and arm64, Vulkan) and macOS
 (Apple silicon and Intel, Metal). The Vulkan builds fall back to their
-bundled CPU backends when no Vulkan device is present. Turn off "Use the
-GPU" to force CPU.
+bundled CPU backends when no Vulkan device is present. Untick **Use
+the graphics card** to force the CPU.
+
+### How downloads work
+
+A download starts when you click **Download**, on a model's line, in
+the Status block or in the first-use notice, and at no other time.
+
+1. **llama-server first, if it is not here yet**, then the model.
+   The server archive is unpacked and then deleted.
+2. **One question, then pieces.** comp1337 asks GitHub or Hugging Face
+   once where the file is (they redirect to their content networks)
+   and then fetches the file from there in pieces of 16 MiB, over up
+   to 8 connections at once. One connection to such a network can be
+   stuck at a fraction of the line's speed: in one test a single
+   connection to Hugging Face gave between 1 and 50 MB/s, and eight
+   together about 90 MB/s. Before 0.3.0 comp1337 used one connection.
+3. **A slow piece only holds up itself.** Each connection takes the
+   next piece when it has finished one. A piece whose connection
+   delivers nothing for 15 seconds is dropped and fetched again, and
+   so is one that breaks off or meets a server error. After 4 tries
+   of the same piece the download fails with the reason. If the
+   address of the file expires meanwhile (they are signed and
+   short-lived), it is looked up again.
+4. **Nothing unchecked is ever used.** The pieces go into a file
+   ending in `.partial`. When all are there, the SHA-256 of the whole
+   file is compared with the one pinned in the plugin, and only a
+   match is renamed into place. Anything else is deleted and
+   reported.
+5. **Cancel** takes effect within a fraction of a second and removes
+   the partial file. Downloads do not resume: the next one starts from
+   the beginning.
+
+Progress shows on the model's line in the settings, in the IDE's own
+background task bar (which also has a cancel button), and, for the
+selected model, in the Status block and the status bar. Only one
+download runs at a time.
 
 ### External mode
 
@@ -161,23 +429,26 @@ Managed mode gives the 0.5B and 1.5B models their full 32k-token context
 capped to what fits. Without a GPU, keep the budget small: a long
 prompt slows every answer on a CPU.
 
-**Teaching it yourself.** Settings | Tools | comp1337 says how much
-history there is and how much of it the model is shown, and lists every
-entry, newest first. From there you can:
+**The file.** One JSON object per line, each with seven string fields:
 
-- **View and Edit...** an entry (or double-click it): the code before,
-  the suggestion and the code after, and whether it counts as kept.
-  Turn a suggestion into what you would have written and the model
-  sees that instead.
-- **Delete...** the selected entries, or **Delete All...**.
-- **Export...** the whole history to a file, and **Import...** such a
-  file, for example from another machine. Imported entries are added
-  after yours, as the newest; entries you already have are skipped. A
-  file with a line that is not a history entry is refused as a whole.
+```json
+{"time":"2026-12-04T09:03:19.163Z","label":"accepted","file":"tokenizer.py","model":"qwen2.5-coder-1.5b","before":"def split_lines(text):\n  ","suggestion":"return text.splitlines()","after":"\n"}
+```
 
-The file format is the one described above: one JSON object per line
-with the string fields `time`, `label` (`accepted` or `undone`),
-`file`, `model`, `before`, `suggestion` and `after`.
+`label` is `accepted` (kept) or `undone`. `time` is when it was
+recorded; any text is allowed there, which helps when you write
+entries by hand. `file` is shown in the list; for the model only its
+ending matters, since it is shown each entry as a file with that
+ending. **Export...** in the
+settings writes this format and **Import...** reads it; see
+[Your History](#your-history) for those and for editing and deleting.
+comp1337 rewrites the file through a copy that replaces it in one
+step, so a crash in the middle leaves the old history.
+
+**When a change takes effect.** Editing, deleting or importing changes
+what the model is shown from the next request on. Because the history
+is the start of every prompt, llama-server has to read it again from
+the first changed entry, once, which can make that one request slow.
 
 ## How completions work
 
@@ -218,52 +489,32 @@ with the string fields `time`, `label` (`accepted` or `undone`),
 - For the first minute after llama-server starts, managed requests get
   three times the timeout while it warms up.
 
-## The settings page
-
-**Settings | Tools | comp1337** has three parts, and two folded away:
-
-- **Models**, at the top: for each managed model whether it is
-  downloaded, where it is (or will be) saved, and a button to download,
-  cancel or remove it. The radio buttons pick the model to run. Greyed
-  out in external mode.
-- **Status**: in large type what comp1337 is doing right now (Running,
-  Starting, Paused, Downloading, Waiting for a download, Running
-  slowly, Problem) with the reason under it.
-  - **Pause** stops asking the model and stops llama-server, which
-    frees its memory, at once and until you click **Resume**, also
-    across IDE restarts.
-  - **Try it**: a small editor where you type and comp1337 suggests
-    the rest in grey, as in a real editor; Tab accepts. Nothing typed
-    there is recorded.
-- **Your History**: see "Teaching it yourself" above.
-- **External Server (Advanced)** and **Fine Tuning (Advanced)**: your
-  own server, and the numbers in the table below.
-
-Downloading, removing, pausing and the history buttons act at once;
-everything else waits for **Apply**.
-
 ## Settings
 
-| Setting | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| Paused | false | | the Pause and Resume button |
-| Use my own server | false | | external mode instead of managed |
-| Managed model | `qwen2.5-coder-1.5b` | see above | managed only |
-| Use the GPU | true | | managed only; `-ngl 999` or `0` |
-| Record accepted suggestions | true | | build the history |
-| Keep time (s) | 30 | 1 to 600 | wait before judging an accept |
-| Show the model my accepted suggestions | true | | history in prompts |
-| History (characters) | 60000 | 1000 to 300000 | capped to the context |
-| Backend | `openai` | `openai`, `llamacpp` | external only |
-| Endpoint | `http://127.0.0.1:1234/v1` | loopback only | external only |
-| Model | `qwen2.5-coder-1.5b` | required for `openai` | external only |
-| API token | empty | visible ASCII, no spaces | external only, in the keychain |
-| FIM template | `qwen` | see above | external `openai` only |
-| Max tokens | 64 | 1 to 1024 | generation budget |
-| Prefix chars | 4000 | 0 to 64000 | text before the caret |
-| Suffix chars | 1000 | 0 to 64000 | text after the caret |
-| Timeout (ms) | 1500 | 100 to 60000 | slower answers are dropped |
-| Debounce (ms) | 100 | 0 to 2000 | pause after typing |
+Every setting, where it is on the page, and what it accepts. The first
+four act at once or on Apply as described under
+[The settings page](#the-settings-page); the rest wait for Apply.
+
+| Setting | Where | Default | Range | Meaning |
+| --- | --- | --- | --- | --- |
+| Pause or Resume | Status | running | | on and off; survives restarts |
+| Selected model | Models | Qwen2.5-Coder 1.5B | the three models | managed only |
+| Use the graphics card | Models | on | | managed only; `-ngl 999` or `0` |
+| Record the suggestions I accept | Your History | on | | build the history |
+| Show the model what I kept | Your History | on | | history in prompts |
+| Use my own server | External Server | off | | external mode instead of managed |
+| Backend | External Server | `openai` | `openai`, `llamacpp` | external only |
+| Endpoint | External Server | `http://127.0.0.1:1234/v1` | loopback only | external only |
+| Model | External Server | `qwen2.5-coder-1.5b` | required for `openai` | external only |
+| API token | External Server | empty | visible ASCII, no spaces | external only, in the keychain |
+| FIM template | External Server | `qwen` | see above | external `openai` only |
+| Keep time (s) | Fine Tuning | 30 | 1 to 600 | wait before judging an accept |
+| History (characters) | Fine Tuning | 60000 | 1000 to 300000 | capped to the context |
+| Max tokens | Fine Tuning | 64 | 1 to 1024 | generation budget |
+| Prefix chars | Fine Tuning | 4000 | 0 to 64000 | text before the caret |
+| Suffix chars | Fine Tuning | 1000 | 0 to 64000 | text after the caret |
+| Timeout (ms) | Fine Tuning | 1500 | 100 to 60000 | slower answers are dropped |
+| Debounce (ms) | Fine Tuning | 100 | 0 to 2000 | pause after typing |
 
 ## Compatibility
 
@@ -332,10 +583,10 @@ tests show as annotations on the run.
 `check` fails unless both gates pass:
 
 - **JaCoCo**: 100% line and branch coverage of every class except the
-  six IDE adapters (`LocalCompletionProvider`, `LocalModelService`,
-  `Comp1337Configurable`, `WarmupStartupActivity`, `InstallTask`,
-  `AcceptedSuggestionHandler`). Those only connect platform types to the
-  measured classes and need a running IDE.
+  IDE glue: the classes listed as `ideGlue` in `build.gradle.kts`,
+  among them the whole `ui` package, which is the settings page. Those
+  only connect platform types to the measured classes and need a
+  running IDE; what they show and decide is in measured classes.
 - **PIT** (`STRONGER` mutators): 100% mutation score over the same
   classes. To keep that honest for Kotlin:
   - Main sources compile without Kotlin's null-check intrinsics, since a
@@ -348,6 +599,19 @@ tests show as annotations on the run.
     (nothing can have failed yet), and the `closeFinally` call of
     Kotlin's `use {}` (skipping it only leaks a file descriptor, which a
     test on Linux cannot observe).
+
+`FuzzTest` throws stupid input at everything a user, a file or a
+model server can reach: wild settings, endpoints, tokens, server
+replies, history files, edits to the history, and code around the
+caret. Each of its fifteen tests tries 2,000 inputs from a fixed seed,
+so every run is the same and a failure can be run again; it names the
+case and spells out the input. The rule: whatever comes in, the answer
+is a result or a `Comp1337Exception` (which the IDE shows as a
+notice), never another exception; an accepted endpoint can only reach
+this machine; and the history file can always be read again. It needs
+no network. A longer hunt, with any number of inputs per test:
+`COMP1337_FUZZ=100000 ./gradlew test --tests '*FuzzTest'`. The fuzz
+tests are left out of the mutation run, where they would take hours.
 
 `ManagedSmokeTest` runs the real thing: it downloads the pinned
 llama-server and 0.5B model, starts the server, checks a completion
@@ -382,6 +646,17 @@ file reads `ALLOW` in the commit the button is pressed on; every press
 locks all safeties back to `STOP`. A refused press says why and lists
 the presses accepted instead. The tooling's tests run with
 `python -B -m unittest discover -s tests -t .` in `bin/release_tooling`.
+
+Before the first dev press of a version:
+
+1. `CHANGELOG.md` has a section for the version, saying what users
+   will notice.
+2. `changeNotes` in `build.gradle.kts` has the short form of that
+   section. The Marketplace shows it as "What's New".
+3. This README describes the new behaviour.
+
+After the lts press, put the release date on the version's heading in
+`CHANGELOG.md`.
 
 Uploading needs a JetBrains Marketplace token in the repository secret
 `PUBLISH_TOKEN`. The very first upload of a plugin must be made by hand
