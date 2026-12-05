@@ -532,6 +532,24 @@ class FuzzTest {
     }
   }
 
+  @Test
+  fun anEntryIsOneLineOfWhatWasAccepted() {
+    each(16) { fuzz, case ->
+      val inserted = fuzz.code(4) + fuzz.text(20)
+      val what = { "entry #$case of ${fuzz.show(inserted)}" }
+      val length = tried(what) { EntryCut.length(inserted) }
+      assertNotNull(length, what())
+      assertTrue(length in 0..inserted.length, what())
+      val entry = inserted.take(length)
+      assertEquals(inserted.isBlank(), entry.isEmpty(), what())
+      assertFalse('\n' in entry.trimStart(), what())
+      val rest = inserted.drop(length)
+      val whole = entry.isEmpty() || rest.isEmpty() || rest[0] == '\n'
+      assertTrue(whole, what())
+      assertNotNull(tried(what) { EntryCut.goesOn(inserted) }, what())
+    }
+  }
+
   private companion object {
     val TOKENS = listOf(
       "", "sk-123", "a b", "tab\there", "line\nbreak", "café",

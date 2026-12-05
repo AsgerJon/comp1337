@@ -85,7 +85,8 @@ intellijPlatform {
         <li><b>Keys</b>: Ctrl+Alt+Right accepts the rest of the suggested
           line, next to Tab for all of it and Ctrl+Right for a word.</li>
         <li><b>Your history</b> as a list you can look at, edit,
-          delete from, import and export.</li>
+          delete from, import and export. An entry is now one line
+          of what you accepted.</li>
         <li><b>Faster downloads</b>: in pieces over 8 connections at
           once, and a stalled piece is fetched again.</li>
         <li>Apply starts the model with the new settings right away,

@@ -20,17 +20,21 @@ class PieceUpdates : InlineCompletionSuggestionUpdateManager.Default() {
     event: InlineCompletionEvent.InsertNextWord,
     variant: InlineCompletionVariant.Snapshot,
   ): InlineCompletionSuggestionUpdateManager.UpdateResult =
-    recorded(variant) { super.onInsertNextWord(event, variant) }
+    recorded(variant, true) { super.onInsertNextWord(event, variant) }
 
   override fun onInsertNextLine(
     event: InlineCompletionEvent.InsertNextLine,
     variant: InlineCompletionVariant.Snapshot,
   ): InlineCompletionSuggestionUpdateManager.UpdateResult =
-    recorded(variant) { super.onInsertNextLine(event, variant) }
+    recorded(variant, false) { super.onInsertNextLine(event, variant) }
 
-  /** Runs [insert] and reports what it put in front of the caret. */
+  /**
+   * Runs [insert] and reports what it put in front of the caret, which
+   * is a word if [word] says so and else a line.
+   */
   private fun recorded(
     variant: InlineCompletionVariant.Snapshot,
+    word: Boolean,
     insert: () -> InlineCompletionSuggestionUpdateManager.UpdateResult,
   ): InlineCompletionSuggestionUpdateManager.UpdateResult {
     val request = variant.data.getUserData(REQUEST) ?: return insert()
@@ -45,6 +49,7 @@ class PieceUpdates : InlineCompletionSuggestionUpdateManager.Default() {
         request.file.name,
         request.file.project,
         request,
+        word,
       )
     }
     return result

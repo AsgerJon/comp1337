@@ -66,15 +66,24 @@ connections instead of one. The README describes all of it under
   or breaks off is fetched again, up to 4 times. GitHub and Hugging
   Face are asked once per download where the file is; the pieces come
   from their content networks.
+- **Also record words I take one at a time**, a box under Your
+  History that is off at first. Ticked, the words you take with the
+  word key on one line are one history entry, together with the rest
+  of that line if you take it right after them. Unticked, the word
+  key adds nothing to your history.
 - **This change log**, and a README that starts with Getting started
   and describes every part of the settings page.
 
 ### Changed
 
-- **Words and lines count for your history.** A suggestion taken a
-  word or a line at a time is recorded like one taken with Tab, as one
-  entry holding the text you took. Before, only what Tab inserted was
-  recorded, so after a few pieces that was just the rest.
+- **An entry in your history is one line.** Of each acceptance one
+  line at most is recorded: Tab records the first line of what it
+  inserted, and a line key the line it took, so three lines taken
+  with it are three entries. Entries stay small and alike, so more of
+  them fit in a request, and a change to a later line of a suggestion
+  no longer costs you the entry for its first line. Before, only Tab
+  was recorded, with everything it inserted as one entry. Entries
+  from 0.2.0 stay as they are.
 - **Pause replaces the Enable box.** If you had comp1337 turned off,
   it now shows as Paused, and Resume turns it on. Turning it off used
   to leave llama-server running until the IDE closed; pausing stops

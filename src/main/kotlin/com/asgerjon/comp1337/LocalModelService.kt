@@ -145,14 +145,17 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   /**
    * Called after a suggestion, or a word or a line of one, was inserted
-   * into [document] at [range]: follows that text with a range marker,
-   * records it as undone the moment an Undo removes or changes it, and
-   * otherwise checks it once the keep time has passed. Typing right
-   * after it is not part of it.
+   * into [document] at [range]. What [EntryCut] keeps of that, one
+   * line at most, becomes an entry: a range marker follows it, an Undo
+   * that removes or changes it records it as undone at once, and
+   * otherwise it is checked once the keep time has passed. Typing
+   * right after it is not part of it.
    *
    * [session] is the request the suggestion answered. A piece right
-   * behind the last piece of the same suggestion joins it, so a
-   * suggestion taken in pieces is one acceptance, not several.
+   * behind the last piece of the same suggestion and on the same line
+   * joins it, so a line taken in pieces is one entry, not several.
+   * [word] says that the word key took the piece; those only count if
+   * the settings say so.
    */
   fun accepted(
     document: Document,
@@ -160,6 +163,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     fileName: String,
     project: Project,
     session: Any,
+    word: Boolean,
   ) {
     val config = try {
       CompletionConfig.from(settings())
@@ -168,8 +172,13 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       return
     }
     if (!config.recordFeedback) return
+    if (word && !config.recordWords) return
+    val text = document.immutableCharSequence
     val start = joined(session, document, range)
-    val marker = document.createRangeMarker(start, range.endOffset)
+    val end =
+      start + EntryCut.length(text.subSequence(start, range.endOffset))
+    if (end == start) return
+    val marker = document.createRangeMarker(start, end)
     marker.isGreedyToLeft = false
     marker.isGreedyToRight = false
     val keepMs = config.keepSeconds * 1_000L
@@ -177,9 +186,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       if (marker.isValid) document.getText(marker.textRange) else null
     }
     val entry = ledger.accepted(
-      document.immutableCharSequence,
+      text,
       start,
-      range.endOffset,
+      end,
       fileName,
       config.modelName,
       keepMs,
@@ -211,9 +220,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /**
    * Where the acceptance that ends with [range] starts. That is the
    * start of [range], unless it continues the acceptance before it:
-   * the same suggestion, right behind it in the same document, with
-   * that one still waiting and still as it was inserted. Then that one
-   * is withdrawn and its start is the answer.
+   * the same suggestion, right behind it in the same document and on
+   * the same line, with that one still waiting and still as it was
+   * inserted. Then that one is withdrawn and its start is the answer.
    */
   private fun joined(
     session: Any,
@@ -225,7 +234,8 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       last.document === document &&
       last.marker.isValid &&
       last.marker.endOffset == range.startOffset &&
-      last.current() == last.entry.suggestion
+      last.current() == last.entry.suggestion &&
+      EntryCut.goesOn(document.getText(range))
     if (!continues || !ledger.withdraw(last.entry)) return range.startOffset
     val start = last.marker.startOffset
     Disposer.dispose(last.watch)

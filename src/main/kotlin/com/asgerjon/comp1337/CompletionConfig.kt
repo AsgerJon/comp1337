@@ -17,6 +17,7 @@ data class CompletionConfig(
   val managedModel: ManagedModel,
   val useGpu: Boolean,
   val recordFeedback: Boolean,
+  val recordWords: Boolean,
   val useHistory: Boolean,
   val historyChars: Int,
   val keepSeconds: Int,
@@ -107,6 +108,7 @@ data class CompletionConfig(
         managedModel = ManagedModel.fromId(s.managedModel),
         useGpu = s.useGpu,
         recordFeedback = s.recordFeedback,
+        recordWords = s.recordWords,
         useHistory = s.useHistory,
         historyChars =
           inRange("History (chars)", s.historyChars, HISTORY_CHARS_RANGE),

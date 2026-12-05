@@ -2,9 +2,9 @@ package com.asgerjon.comp1337
 
 /**
  * Turns accepted suggestions into history entries. Only suggestions are
- * ever recorded, never what the user types. A suggestion taken a word or
- * a line at a time is accepted piece by piece; the caller joins pieces
- * that follow each other into one acceptance with [withdraw].
+ * ever recorded, never what the user types. The caller decides how much
+ * of an acceptance is an entry, one line at most by [EntryCut], and
+ * joins the pieces of a line taken a word at a time with [withdraw].
  * - undone with Undo: recorded at once as [FeedbackLabel.UNDONE];
  * - exactly as inserted when the keep time ends: [FeedbackLabel.ACCEPTED];
  * - edited or deleted by hand in the meantime: dropped, since part of it

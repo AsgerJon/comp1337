@@ -13,10 +13,12 @@ import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.DoubleClickListener
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.bindSelected
+import com.intellij.ui.layout.selected
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import java.awt.event.MouseEvent
@@ -63,11 +65,12 @@ class HistorySection(
     panel.group("Your History") {
       row {
         text(
-          "comp1337 learns from what you keep. When you accept a " +
-            "suggestion and leave it untouched for the keep time, it " +
-            "is <b>kept</b>. Your newest kept suggestions go in front " +
-            "of every request, so the model sees how you write. A " +
-            "suggestion you take back with Undo is recorded as " +
+          "comp1337 learns from what you keep. Each time you accept " +
+            "a suggestion, the first line of what you took is " +
+            "recorded. Leave that line untouched for the keep time " +
+            "and it is <b>kept</b>. Your newest kept lines go in " +
+            "front of every request, so the model sees how you " +
+            "write. A line you take back with Undo is recorded as " +
             "<b>undone</b> and is never shown to the model."
         )
       }
@@ -89,11 +92,25 @@ class HistorySection(
         export = button("Export...") { export() }.component
         deleteAll = button("Delete All...") { deleteAll() }.component
       }
+      lateinit var record: JBCheckBox
       row {
-        checkBox("Record the suggestions I accept")
+        record = checkBox("Record the suggestions I accept")
           .bindSelected(settings::recordFeedback)
+          .component
         checkBox("Show the model what I kept")
           .bindSelected(settings::useHistory)
+      }
+      indent {
+        row {
+          checkBox("Also record words I take one at a time")
+            .bindSelected(settings::recordWords)
+            .enabledIf(record.selected)
+            .comment(
+              "Off: the word key adds nothing to your history, only " +
+                "Tab and the line key do. On: the words you take on " +
+                "one line are one entry."
+            )
+        }
       }
     }
     reload()

@@ -17,6 +17,7 @@ class CompletionConfigTest {
     assertSame(ManagedModel.QWEN_1_5B, c.managedModel)
     assertTrue(c.useGpu)
     assertTrue(c.recordFeedback)
+    assertFalse(c.recordWords)
     assertEquals(30, c.keepSeconds)
     assertTrue(c.useHistory)
     assertEquals(60_000, c.historyChars)
@@ -39,6 +40,7 @@ class CompletionConfigTest {
       managedModel = "qwen2.5-coder-7b"
       useGpu = false
       recordFeedback = false
+      recordWords = true
       useHistory = false
       backend = "llamacpp"
       fimTemplate = "codestral"
@@ -48,6 +50,7 @@ class CompletionConfigTest {
     assertSame(ManagedModel.QWEN_7B, c.managedModel)
     assertFalse(c.useGpu)
     assertFalse(c.recordFeedback)
+    assertTrue(c.recordWords)
     assertFalse(c.useHistory)
     assertSame(Backend.LLAMACPP, c.backend)
     assertSame(FimTemplate.CODESTRAL, c.fimTemplate)

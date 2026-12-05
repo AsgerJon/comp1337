@@ -79,12 +79,20 @@ A suggestion can be taken whole or a piece at a time:
   the key. Give the action another key in **Settings | Keymap**; every
   key in the table can be changed there.
 - The [Try it](#try-it) field in the settings takes the same keys.
-- **Pieces count for your history like Tab does.** Words and lines
-  you take are recorded by the same rules as a whole suggestion.
-  Pieces taken one after the other from the same suggestion, and a
-  Tab for what is left, make one history entry holding exactly the
-  text you took. What you type yourself in between is never part of
-  an entry; it ends one and the next piece starts another.
+
+**What each key adds to your history.** An entry in
+[your history](#your-history-in-every-prompt) is never more than one
+line, whichever key you use:
+
+- **Tab** adds the first line of what it inserted.
+- **A line key** adds the line it took, so three presses are three
+  entries.
+- **The word key** adds nothing, unless you tick **Also record words I
+  take one at a time** under Your History. Then the words you take on
+  one line are one entry, together with the rest of that line if you
+  take it right after them.
+
+What you type yourself is never part of an entry.
 
 ## The settings page
 
@@ -263,12 +271,16 @@ Import is careful:
   refused with the number of that line, and your history is not
   touched.
 
-Two boxes under the list, both waiting for Apply:
+Three boxes under the list, all waiting for Apply:
 
 - **Record the suggestions I accept.** Off: nothing new is recorded.
   What is already there stays and is still shown to the model.
 - **Show the model what I kept.** Off: the history stays on disk, and
   keeps growing if the first box is on, but is left out of requests.
+- **Also record words I take one at a time.** Off, as it is at first:
+  the word key adds nothing to your history, only Tab and the line
+  keys do. On: the words you take on one line are one entry. It is
+  greyed while the first box is off.
 
 If the history file cannot be read, this part says why in place of the
 numbers, and **Delete All...** starts a fresh one.
@@ -440,17 +452,35 @@ comp1337 shows the model the suggestions you accepted, so completions
 lean toward how you write code. No training: the history is part of
 the prompt, and llama-server caches it.
 
-**What is recorded.** Only suggestions, never what you type yourself:
+**What is recorded.** Only suggestions, never what you type yourself,
+and of each acceptance one line at most:
 
-- **Accepted**, and still exactly as inserted when the keep time
-  (30 s by default) ends: kept, and shown to the model.
+- **Tab** inserts the whole suggestion, and its first line becomes the
+  entry. If the suggestion starts with a line end, that is its first
+  line with text in it.
+- **A line key** makes an entry of the line it took. Take three lines
+  with it and you have three entries.
+- **The word key** makes no entry, unless **Also record words I take
+  one at a time** is ticked. Then the words you take one after the
+  other on one line are one entry, and the rest of that line joins it
+  if you take it right after them. Text you typed yourself between
+  two pieces is in no entry.
+
+Why one line: entries stay small and alike, so more of them fit in a
+request, and the code after an entry still shows the model how it
+went on. It also means that a change to a later line of a suggestion
+does not cost you the entry for its first line.
+
+What then happens to the entry:
+
+- **Still exactly as inserted** when the keep time (30 s by default)
+  ends: kept, and shown to the model.
 - **Undone** with Undo: recorded as undone, never shown to the model (a
   code model imitates what it sees, so showing it would backfire).
 - **Edited or deleted by hand** within the keep time: not recorded.
-- **Taken a word or a line at a time**: the same rules, for the text
-  you took. Pieces taken one after the other from one suggestion are
-  one entry; an Undo of any of them makes that entry undone, and text
-  you typed yourself between pieces is in no entry.
+
+Entries recorded by 0.2.0 can hold several lines. They stay as they
+are and are shown to the model as before.
 
 Each entry is one JSON line in `history.jsonl` in the IDE system
 folder, under `comp1337/`: the time, file, model, up to 1500 characters
@@ -544,6 +574,7 @@ four act at once or on Apply as described under
 | Selected model | Models | Qwen2.5-Coder 1.5B | the three models | managed only |
 | Use the graphics card | Models | on | | managed only; `-ngl 999` or `0` |
 | Record the suggestions I accept | Your History | on | | build the history |
+| Also record words I take one at a time | Your History | off | | the word key adds to the history too |
 | Show the model what I kept | Your History | on | | history in prompts |
 | Use my own server | External Server | off | | external mode instead of managed |
 | Backend | External Server | `openai` | `openai`, `llamacpp` | external only |

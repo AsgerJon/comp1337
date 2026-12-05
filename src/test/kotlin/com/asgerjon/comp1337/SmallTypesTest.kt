@@ -46,6 +46,7 @@ class SmallTypesTest {
     assertEquals("qwen2.5-coder-1.5b", s.managedModel)
     assertTrue(s.useGpu)
     assertTrue(s.recordFeedback)
+    assertFalse(s.recordWords)
     assertTrue(s.useHistory)
     assertEquals(60_000, s.historyChars)
     assertEquals(30, s.keepSeconds)
