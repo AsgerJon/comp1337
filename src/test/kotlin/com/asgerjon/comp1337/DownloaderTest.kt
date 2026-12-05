@@ -374,6 +374,29 @@ class DownloaderTest {
   }
 
   @Test
+  fun aCancelledDownloadReturnsOnlyWhenItsWorkersHaveEnded() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 10_000
+    for (start in listOf(0L, 50_000L, 100_000L)) {
+      server.fault("/a.bin", start, Fault.STALL_HEADERS)
+    }
+    // Every worker takes 400 ms to come back from its interrupted
+    // request, so one that is not waited for is still alive afterwards.
+    val slow = Downloader(LingeringClient(http, 400), 3, PIECE, 60_000)
+    val cancel = IllegalStateException("cancelled")
+    var calls = 0
+    val e = assertFailsWith<IllegalStateException> {
+      slow.download(artifact(), dest()) {
+        calls += 1
+        if (calls > 3) throw cancel
+      }
+    }
+    assertSame(cancel, e)
+    assertFalse(workersAlive())
+    assertFalse(Files.exists(partial()))
+  }
+
+  @Test
   fun cancellingDoesNotWaitForPiecesThatStall() {
     server.serve("/a.bin", bytes)
     server.stallMs = 10_000
