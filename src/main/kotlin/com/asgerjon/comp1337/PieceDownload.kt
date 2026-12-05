@@ -25,8 +25,10 @@ import java.util.concurrent.atomic.AtomicReference
  * the download at once, since asking again will not change it.
  *
  * The calling thread reports progress, abandons stalled connections, and
- * on any failure or cancellation stops the workers and waits for them
- * before it returns, so no thread outlives the download.
+ * on any failure or cancellation interrupts the workers and waits for
+ * them before it returns, so no thread outlives the download. The
+ * interrupt ends a worker's wait wherever it is: for response headers
+ * or for the next bytes.
  *
  * Where [Artifact.url] redirects (Hugging Face to its CDN, GitHub to its
  * storage), the redirect is followed once, before the pieces, and every
@@ -57,9 +59,6 @@ class PieceDownload(
   /** Where the pieces are fetched from; see the class comment. */
   private val target = AtomicReference<URI>()
 
-  @Volatile
-  private var stopped = false
-
   /**
    * Fetches every piece. [progress] gets the byte count so far a few
    * times a second and once at the end, on this thread; whatever it
@@ -82,7 +81,7 @@ class PieceDownload(
         Thread.sleep(POLL_MS)
       }
     } finally {
-      stop()
+      stop(workers)
       for (worker in workers) worker.join()
     }
     failure.get()?.let { throw it }
@@ -127,7 +126,7 @@ class PieceDownload(
   }
 
   private fun work(id: Int) {
-    while (!stopped && failure.get() == null) {
+    while (failure.get() == null) {
       val index = next.getAndIncrement()
       if (index >= pieces) return
       try {
@@ -145,7 +144,6 @@ class PieceDownload(
     var attempt = 1
     while (true) {
       val broke = fetch(id, start, end) ?: return
-      if (stopped) return
       if (attempt == ATTEMPTS) {
         throw Comp1337Exception("Download of $name broke off: $broke", broke)
       }
@@ -219,9 +217,14 @@ class PieceDownload(
     }
   }
 
-  private fun stop() {
-    stopped = true
-    for (range in open.values) range.close()
+  /**
+   * Ends the download for every worker. The interrupt breaks off
+   * whatever a worker is waiting for, and an interrupted worker cannot
+   * start another request: its next one fails before it is sent, which
+   * [work] takes as the end.
+   */
+  private fun stop(workers: List<Thread>) {
+    for (worker in workers) worker.interrupt()
   }
 
   companion object {

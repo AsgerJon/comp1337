@@ -340,6 +340,64 @@ class DownloaderTest {
   }
 
   @Test
+  fun aFailureDoesNotWaitForPiecesWithoutHeaders() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 10_000
+    server.fault("/a.bin", 0, Fault.MISSING)
+    server.fault("/a.bin", 50_000, Fault.STALL_HEADERS)
+    server.fault("/a.bin", 100_000, Fault.STALL_HEADERS)
+    val started = System.nanoTime()
+    val e = refused(d = downloader(stallMs = 60_000))
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    assertEquals("Download of a.bin failed: HTTP 404", e.reason)
+    assertTrue(tookMs < 3_000, "took $tookMs ms")
+  }
+
+  @Test
+  fun cancellingDoesNotWaitForPiecesWithoutHeaders() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 10_000
+    for (start in listOf(0L, 50_000L, 100_000L)) {
+      server.fault("/a.bin", start, Fault.STALL_HEADERS)
+    }
+    val cancel = IllegalStateException("cancelled")
+    val started = System.nanoTime()
+    val e = assertFailsWith<IllegalStateException> {
+      downloader(stallMs = 60_000)
+        .download(artifact(), dest()) { throw cancel }
+    }
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    assertSame(cancel, e)
+    assertTrue(tookMs < 3_000, "took $tookMs ms")
+    assertFalse(Files.exists(partial()))
+    assertFalse(workersAlive())
+  }
+
+  @Test
+  fun cancellingDoesNotWaitForPiecesThatStall() {
+    server.serve("/a.bin", bytes)
+    server.stallMs = 10_000
+    for (start in listOf(0L, 50_000L, 100_000L)) {
+      server.fault("/a.bin", start, Fault.STALL_BODY)
+    }
+    val cancel = IllegalStateException("cancelled")
+    var calls = 0
+    val started = System.nanoTime()
+    val e = assertFailsWith<IllegalStateException> {
+      downloader(stallMs = 60_000).download(artifact(), dest()) {
+        // Let the pieces get their first half before cancelling.
+        calls += 1
+        if (it >= 75_000 || calls > 50) throw cancel
+      }
+    }
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    assertSame(cancel, e)
+    assertTrue(tookMs < 8_000, "took $tookMs ms")
+    assertFalse(Files.exists(partial()))
+    assertFalse(workersAlive())
+  }
+
+  @Test
   fun unreachableServerIsRefused() {
     val a = artifact()
     server.close()
