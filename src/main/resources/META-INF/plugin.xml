@@ -9,7 +9,8 @@
     <p>
       Inline code completions from a fill-in-the-middle model running on
       your own machine. Suggestions appear as ghost text and are accepted
-      with Tab. Your code never leaves the machine.
+      with Tab, a word at a time with Ctrl+Right, or a line at a time with
+      Ctrl+Alt+Right. Your code never leaves the machine.
     </p>
     <p>
       <b>Managed mode</b> (default): after you click Download, comp1337
@@ -107,5 +108,23 @@
     <statusBarWidgetFactory
         id="comp1337.status"
         implementation="com.asgerjon.comp1337.Comp1337StatusWidgetFactory"/>
+    <actionPromoter
+        order="last"
+        implementation="com.asgerjon.comp1337.AcceptLinePromoter"/>
   </extensions>
+  <!-- Accepting a whole suggestion (Tab) and its next word (the key
+       that moves the caret a word on, Ctrl+Right) are the platform's own
+       actions and keys. This adds a key for the rest of the line. -->
+  <actions>
+    <action
+        id="comp1337.AcceptLine"
+        class="com.asgerjon.comp1337.AcceptLineAction"
+        text="Accept the Rest of the Suggested Line"
+        description="Inserts the inline suggestion up to the end of its
+                     current line">
+      <keyboard-shortcut
+          keymap="$default"
+          first-keystroke="control alt RIGHT"/>
+    </action>
+  </actions>
 </idea-plugin>

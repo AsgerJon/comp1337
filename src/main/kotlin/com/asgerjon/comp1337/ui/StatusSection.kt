@@ -9,6 +9,8 @@ import com.asgerjon.comp1337.ServerMode
 import com.asgerjon.comp1337.Status
 import com.asgerjon.comp1337.StatusKind
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.keymap.KeymapUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.JBColor
@@ -65,11 +67,21 @@ class StatusSection(
       row {
         comment(
           "<b>Try it</b>: type below and comp1337 suggests the rest " +
-            "in grey. Tab accepts it. Nothing you type here is recorded."
+            "in grey. ${key(WHOLE)} accepts it, ${key(WORD)} its next " +
+            "word and ${key(LINE)} the rest of its line. Nothing you " +
+            "type here is recorded."
         )
       }.topGap(TopGap.SMALL)
       row { cell(field.component).align(AlignX.FILL) }
     }
+  }
+
+  /** The key of [actionId] as the keymap has it, such as Ctrl+Right. */
+  private fun key(actionId: String): String {
+    // As in TryField: the keymap knows the keys once actions are loaded.
+    ActionManager.getInstance()
+    return KeymapUtil.getFirstKeyboardShortcutText(actionId)
+      .ifEmpty { "No key" }
   }
 
   private fun toggle() {
@@ -154,5 +166,9 @@ class StatusSection(
     val BLUE = JBColor(0x2F65D8, 0x8FB4FF)
     val AMBER = JBColor(0x8F6200, 0xE0A53C)
     val RED = JBColor(0xC7222D, 0xF58A8C)
+
+    const val WHOLE = "InsertInlineCompletionAction"
+    const val WORD = "InsertInlineCompletionWordAction"
+    const val LINE = "comp1337.AcceptLine"
   }
 }

@@ -82,6 +82,8 @@ intellijPlatform {
         <li><b>Try it</b>: a field on the settings page where you type
           and see suggestions, accepted with Tab. Nothing typed there
           is recorded.</li>
+        <li><b>Keys</b>: Ctrl+Alt+Right accepts the rest of the suggested
+          line, next to Tab for all of it and Ctrl+Right for a word.</li>
         <li><b>Your history</b> as a list you can look at, edit,
           delete from, import and export.</li>
         <li><b>Faster downloads</b>: in pieces over 8 connections at
@@ -129,6 +131,7 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/AcceptedSuggestionHandler*",
   "com/asgerjon/comp1337/Comp1337StatusWidget*",
   "com/asgerjon/comp1337/PasswordSafeTokenStore*",
+  "com/asgerjon/comp1337/AcceptLine*",
   // The settings page: every class in the ui package.
   "com/asgerjon/comp1337/ui/*",
 )

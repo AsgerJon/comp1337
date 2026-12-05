@@ -1,9 +1,13 @@
 package com.asgerjon.comp1337.ui
 
+import com.asgerjon.comp1337.AcceptLineAction
 import com.asgerjon.comp1337.LocalModelService
+import com.asgerjon.comp1337.SuggestionParts
+import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.actionSystem.CustomShortcutSet
+import com.intellij.openapi.actionSystem.CompositeShortcutSet
+import com.intellij.openapi.actionSystem.ShortcutSet
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.Inlay
@@ -12,19 +16,19 @@ import com.intellij.openapi.editor.event.CaretListener
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileTypes.FileTypeManager
+import com.intellij.openapi.keymap.KeymapUtil
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.EditorTextField
 import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Job
-import java.awt.event.KeyEvent
-import javax.swing.KeyStroke
 
 /**
  * IDE glue: a small editor on the settings page where the user types
- * and sees what comp1337 suggests, in grey at the caret; Tab accepts it.
- * It asks [LocalModelService.trySuggest], so nothing typed here is
- * recorded.
+ * and sees what comp1337 suggests, in grey at the caret. The keys that
+ * accept a suggestion in a real editor, whole, by the word or by the
+ * line, do the same here. It asks [LocalModelService.trySuggest], so
+ * nothing typed here is recorded.
  */
 class TryField(private val service: LocalModelService) {
   private val document = EditorFactory.getInstance().createDocument(SAMPLE)
@@ -67,14 +71,31 @@ class TryField(private val service: LocalModelService) {
       },
       life,
     )
-    val accept = object : DumbAwareAction() {
+    // The same keys as in a real editor, read from the keymap.
+    key(shortcuts(WHOLE)) { accept() }
+    key(shortcuts(WORD)) { accept(SuggestionParts.word(ghostText)) }
+    key(CompositeShortcutSet(shortcuts(LINE), shortcuts(PLATFORM_LINE))) {
+      accept(SuggestionParts.line(ghostText))
+    }
+  }
+
+  private fun shortcuts(actionId: String): ShortcutSet {
+    // The keymap learns an action's default keys when the action
+    // manager loads the actions, so make sure that it has.
+    ActionManager.getInstance()
+    return KeymapUtil.getActiveKeymapShortcuts(actionId)
+  }
+
+  /** Makes [keys] run [work] while grey text is showing. */
+  private fun key(keys: ShortcutSet, work: () -> Unit) {
+    val action = object : DumbAwareAction() {
       init {
-        // The settings dialog is modal; without this Tab does nothing.
+        // The settings dialog is modal; without this the key does nothing.
         isEnabledInModalContext = true
       }
 
       override fun actionPerformed(e: AnActionEvent) {
-        accept()
+        work()
       }
 
       override fun update(e: AnActionEvent) {
@@ -84,8 +105,7 @@ class TryField(private val service: LocalModelService) {
       override fun getActionUpdateThread(): ActionUpdateThread =
         ActionUpdateThread.EDT
     }
-    val tab = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0)
-    accept.registerCustomShortcutSet(CustomShortcutSet(tab), component)
+    action.registerCustomShortcutSet(keys, component)
   }
 
   /** Ends the field's work when the settings page closes. */
@@ -133,25 +153,41 @@ class TryField(private val service: LocalModelService) {
     ghostText = ""
   }
 
-  /** Makes the grey text real text and puts the caret behind it. */
+  /** Makes all the grey text real text. */
   private fun accept() {
-    val text = ghostText
+    accept(ghostText.length)
+  }
+
+  /**
+   * Makes the first [count] characters of the grey text real text and
+   * puts the caret behind them; the rest stays grey from there.
+   */
+  private fun accept(count: Int) {
+    val taken = ghostText.take(count)
+    val rest = ghostText.drop(count)
     val offset = ghostAt
     clear()
     accepting = true
     try {
       WriteCommandAction.runWriteCommandAction(null) {
-        document.insertString(offset, text)
+        document.insertString(offset, taken)
       }
-      component.editor?.caretModel?.moveToOffset(offset + text.length)
+      component.editor?.caretModel?.moveToOffset(offset + taken.length)
     } finally {
       accepting = false
     }
+    show(offset + taken.length, rest)
   }
 
   private companion object {
     const val WIDTH = 560
     const val HEIGHT = 120
     const val SAMPLE = "def mean(values):\n  total = sum(values)\n  "
+
+    /** The actions whose keys the field borrows; see [AcceptLineAction]. */
+    const val WHOLE = "InsertInlineCompletionAction"
+    const val WORD = "InsertInlineCompletionWordAction"
+    const val PLATFORM_LINE = "InsertInlineCompletionLineAction"
+    const val LINE = "comp1337.AcceptLine"
   }
 }

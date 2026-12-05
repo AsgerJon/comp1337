@@ -41,6 +41,11 @@ connections instead of one. The README describes all of it under
 - **Try it.** A small editor on the settings page: type, see the
   suggestion in grey, accept it with Tab, as in a real editor. Nothing
   typed or accepted there is recorded.
+- **A key for the rest of the line.** Ctrl+Alt+Right accepts a
+  suggestion up to the end of its current line. Tab for the whole
+  suggestion and Ctrl+Right for its next word were the IDE's keys
+  already and work with comp1337; the README has the table. The Try it
+  field takes all three.
 - **Your history as a list.** How many suggestions are kept and
   undone, how much disk they take, how many the model is shown right
   now, and every entry with its time, file, result and first line.

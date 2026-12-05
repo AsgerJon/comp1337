@@ -2,14 +2,16 @@
 
 comp1337 provides inline code completions in JetBrains
 IDEs from a fill-in-the-middle (FIM) model running on your own machine.
-Suggestions render as ghost text and accept with Tab. Your code never
-leaves the machine: completions only ever go to a loopback server.
+Suggestions render as ghost text and accept with Tab, or a word or a
+line at a time (see [Keys](#keys)). Your code never leaves the machine:
+completions only ever go to a loopback server.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
 - [Getting started](#getting-started)
+- [Keys](#keys)
 - [The settings page](#the-settings-page)
   - [Models](#models)
   - [Status](#status)
@@ -47,6 +49,39 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 No account, no key and no configuration are needed. On a machine
 without a graphics card, use Qwen2.5-Coder 0.5B instead: click
 **Download** on its line, select it and click **Apply**.
+
+## Keys
+
+A suggestion can be taken whole or a piece at a time:
+
+| Key | Takes | Its name in Settings \| Keymap |
+| --- | --- | --- |
+| **Tab** | the whole suggestion | Insert Inline Proposal |
+| **Ctrl+Right** (Option+Right on macOS) | its next word | Insert Inline Proposal's Word |
+| **Ctrl+Alt+Right** | the rest of its current line | Accept the Rest of the Suggested Line |
+| **End** | the same | Insert Inline Proposal's Line |
+
+- Tab, the word key and End are the IDE's own and work for every
+  inline completion. The word key is whatever moves the caret to the
+  next word in your keymap, and End whatever moves it to the end of
+  the line. **Ctrl+Alt+Right is the one comp1337 adds**, under
+  Plugins | comp1337 in the keymap settings.
+- After a piece is taken, the rest of the suggestion stays in grey, so
+  you can go on: three words, then the rest of the line, then Tab for
+  what is left. No new request is made for that.
+- Taking a line includes its line end, so the caret lands at the start
+  of the next suggested line.
+- While no suggestion is showing, every key does what it always did:
+  Ctrl+Alt+Right goes forward in your navigation history, Ctrl+Right
+  moves the caret a word.
+- Some desktops take Ctrl+Alt with the arrow keys for themselves
+  (GNOME switches workspaces with them), and then the IDE never sees
+  the key. Give the action another key in **Settings | Keymap**; every
+  key in the table can be changed there.
+- The [Try it](#try-it) field in the settings takes the same keys.
+- **Your history only learns from Tab.** A suggestion taken whole is
+  recorded as kept. Pieces taken by the word or by the line are not;
+  if you take the rest with Tab, that rest is recorded.
 
 ## The settings page
 
@@ -159,8 +194,9 @@ reason in plain words under it:
 
 A small editor in the Status block. Type in it and, after the same
 short pause as in a real editor, comp1337 shows its suggestion in grey
-at the caret. **Tab** accepts it; typing on or moving the caret
-dismisses it.
+at the caret. **Tab** accepts it, and the [keys](#keys) for the next
+word and the rest of the line work as in a real editor; typing on or
+moving the caret dismisses it.
 
 - It asks the same model with the same settings and the same history
   as a real editor, so it is the quick way to see whether comp1337
@@ -408,6 +444,8 @@ the prompt, and llama-server caches it.
 - **Undone** with Undo: recorded as undone, never shown to the model (a
   code model imitates what it sees, so showing it would backfire).
 - **Edited or deleted by hand** within the keep time: not recorded.
+- **Taken a word or a line at a time**: those pieces are not recorded.
+  Only what Tab inserts is, so after a few pieces that is the rest.
 
 Each entry is one JSON line in `history.jsonl` in the IDE system
 folder, under `comp1337/`: the time, file, model, up to 1500 characters
