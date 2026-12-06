@@ -64,15 +64,20 @@ class StatusSection(
         pause = button("Pause") { toggle() }.component
       }
       row { detail = text("").component }
+      // In the colour and size of ordinary text, with the keys in
+      // bold: as a small grey comment it was hard to read.
       row {
-        comment(
-          "<b>Try it</b>: type below and comp1337 shows a " +
-            "suggestion in grey. ${key(WHOLE)} accepts all of it, " +
-            "${key(WORD)} its next word and ${key(LINE)} the rest of " +
-            "its line. Nothing typed or accepted here leaves a record."
+        text(
+          "<b>Try it:</b> type in the field below and comp1337 shows " +
+            "a suggestion in grey.<br>" +
+            "<b>${key(WHOLE)}</b> accepts all of it, " +
+            "<b>${key(WORD)}</b> its next word and " +
+            "<b>${key(LINE)}</b> the rest of its line."
         )
       }.topGap(TopGap.SMALL)
       row { cell(field.component).align(AlignX.FILL) }
+        .topGap(TopGap.SMALL)
+      row { comment("Nothing typed or accepted here leaves a record.") }
     }
   }
 

@@ -22,25 +22,32 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.ui.EditorTextField
 import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Job
+import java.awt.BorderLayout
+import java.awt.Dimension
+import javax.swing.JComponent
+import javax.swing.JPanel
 
 /**
- * IDE glue: a small editor on the settings page where the user types
- * and sees what comp1337 suggests, in grey at the caret. The keys that
+ * IDE glue: an editor on the settings page where the user types and
+ * sees what comp1337 suggests, in grey at the caret. The keys that
  * accept a suggestion in a real editor, whole, by the word or by the
  * line, do the same here. It asks [LocalModelService.trySuggest], so
  * nothing typed here is recorded.
+ *
+ * It shows [LINES] lines with their numbers, and it is set apart from
+ * the rest of the page by [HazardLook] and a [HazardBorder].
  */
 class TryField(private val service: LocalModelService) {
   private val document = EditorFactory.getInstance().createDocument(SAMPLE)
 
-  /** The editor component to put on the page. */
-  val component: EditorTextField = EditorTextField(
-    document,
-    null,
-    FileTypeManager.getInstance().getFileTypeByExtension("py"),
-    false,
-    false,
-  )
+  /** Python where the IDE knows it, plain text elsewhere. */
+  private val type =
+    FileTypeManager.getInstance().getFileTypeByExtension("py")
+
+  private val field = EditorTextField(document, null, type, false, false)
+
+  /** The field in its frame, to put on the page. */
+  val component: JComponent = JPanel(BorderLayout())
 
   private val life = Disposer.newDisposable("comp1337 try field")
   private var job: Job? = null
@@ -50,11 +57,24 @@ class TryField(private val service: LocalModelService) {
   private var accepting = false
 
   init {
-    component.setFontInheritedFromLAF(false)
-    component.preferredSize = JBUI.size(WIDTH, HEIGHT)
-    component.addSettingsProvider { editor ->
+    component.border = HazardBorder()
+    component.add(field, BorderLayout.CENTER)
+    field.setFontInheritedFromLAF(false)
+    field.background = HazardLook.ASPHALT
+    // A first guess; the editor's own line height follows below.
+    field.preferredSize = JBUI.size(WIDTH, LINES * GUESSED_LINE)
+    field.addSettingsProvider { editor ->
       editor.settings.isUseSoftWraps = true
+      editor.settings.isLineNumbersShown = true
       editor.setVerticalScrollbarVisible(true)
+      HazardLook.apply(editor, type)
+      // The frame is the border; the text field's own would double it.
+      field.border = JBUI.Borders.empty()
+      field.preferredSize = Dimension(
+        JBUI.scale(WIDTH),
+        LINES * editor.lineHeight + JBUI.scale(SLACK),
+      )
+      field.revalidate()
       editor.caretModel.addCaretListener(
         object : CaretListener {
           override fun caretPositionChanged(event: CaretEvent) {
@@ -105,7 +125,7 @@ class TryField(private val service: LocalModelService) {
       override fun getActionUpdateThread(): ActionUpdateThread =
         ActionUpdateThread.EDT
     }
-    action.registerCustomShortcutSet(keys, component)
+    action.registerCustomShortcutSet(keys, field)
   }
 
   /** Ends the field's work when the settings page closes. */
@@ -131,7 +151,7 @@ class TryField(private val service: LocalModelService) {
 
   /** Shows [text] in grey at [offset]: one line there, the rest below. */
   private fun show(offset: Int, text: String) {
-    val editor = component.editor
+    val editor = field.editor
     if (editor == null || text.isEmpty()) return
     clear()
     val lines = text.replace("\t", "    ").split('\n')
@@ -172,7 +192,7 @@ class TryField(private val service: LocalModelService) {
       WriteCommandAction.runWriteCommandAction(null) {
         document.insertString(offset, taken)
       }
-      component.editor?.caretModel?.moveToOffset(offset + taken.length)
+      field.editor?.caretModel?.moveToOffset(offset + taken.length)
     } finally {
       accepting = false
     }
@@ -181,7 +201,15 @@ class TryField(private val service: LocalModelService) {
 
   private companion object {
     const val WIDTH = 560
-    const val HEIGHT = 120
+
+    /** Lines of text the field shows without scrolling. */
+    const val LINES = 12
+
+    /** Height of a line before the editor is there to say. */
+    const val GUESSED_LINE = 22
+
+    /** Room for the editor's own margin above and below the lines. */
+    const val SLACK = 8
     const val SAMPLE = "def mean(values):\n  total = sum(values)\n  "
 
     /** The actions whose keys the field borrows; see [AcceptLineAction]. */

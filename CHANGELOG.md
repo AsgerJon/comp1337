@@ -42,9 +42,11 @@ The README describes all of it under
 - **Try Again.** After a problem, such as llama-server failing to
   start, one click tries again. Before, a failed start was only
   retried after a settings change or a reinstall.
-- **Try it.** A small editor on the settings page: type, see the
-  suggestion in grey, accept it with Tab, as in a real editor. Nothing
-  typed or accepted there leaves a record.
+- **Try it.** An editor on the settings page, twelve lines with line
+  numbers: type, see the suggestion in grey, accept it with Tab, as in
+  a real editor. It is set apart by a frame of black and yellow tape
+  and the colours of a building site, the same under every theme.
+  Nothing typed or accepted there leaves a record.
 - **A key for the rest of the line.** Ctrl+Alt+Right accepts a
   suggestion up to the end of its current line. Tab for the whole
   suggestion and Ctrl+Right for its next word were the IDE's keys
