@@ -672,6 +672,24 @@ the compile target.
 ./gradlew verifyPlugin   # Plugin Verifier against supported IDEs
 ```
 
+A build made by hand is a development build and says so. Pass
+`-Pdev=<label>` and the version becomes the next version, `-dev` and
+the label:
+
+```bash
+./gradlew buildPlugin \
+  -Pdev=$(git rev-list --count HEAD)+$(git rev-parse --short HEAD)
+# build/distributions/comp1337-0.2.1-dev68+3c01b9a.zip
+```
+
+**Settings | Plugins** shows that version, so a build can be told from
+a release and from another build, and the IDE does not offer the last
+release as an update to it. The next version is the target of the
+open release cycle in `bin/release_tooling/VERSION`, or with no cycle
+open the next micro after the last release. The release buttons need
+no label: they stamp the version they publish, `0.3.0-dev0` for
+example, and the IDE shows that.
+
 CI (GitHub Actions, started by hand only: Actions, pick the workflow,
 Run workflow, pick the branch): `build.yml` runs `check`, `buildPlugin`
 and `verifyPlugin` on Linux. `platforms.yml` runs the unit tests and

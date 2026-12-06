@@ -140,7 +140,13 @@ connections instead of one. The README describes all of it under
   shows and decides (download states, the pause, history changes,
   wording) is in classes under the same gates as before: 100% line
   and branch coverage, and no surviving mutant.
-- **Fuzz tests.** Fifteen tests throw 2,000 stupid inputs each, and
+- **Builds made by hand name themselves.** Built with
+  `-Pdev=<label>`, the plugin is a development build of the next
+  version, `0.2.1-dev68+3c01b9a` for example, and Settings | Plugins
+  shows that. Before, such a build called itself by the last release.
+  Builds from the release buttons already carried their `-dev0` or
+  `-rc0`.
+- **Fuzz tests.** Sixteen tests throw 2,000 stupid inputs each, and
   1.5 million in a long run, at everything a user, a file or a model
   server can reach: settings, endpoints, tokens, server replies,
   history files, the code around the caret. The rule they check:

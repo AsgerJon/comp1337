@@ -8,8 +8,39 @@ plugins {
   jacoco
 }
 
+/**
+ * The version that work on the code leads to, read from the state of
+ * the release buttons: the target of the open release cycle, or with
+ * no cycle open the next micro after the last release.
+ */
+fun nextVersion(): String {
+  val state = file("bin/release_tooling/VERSION").readLines()
+    .filter { '=' in it && !it.startsWith("#") }
+    .associate { it.substringBefore('=') to it.substringAfter('=') }
+  fun number(key: String): Int = state.getValue(key).toInt()
+  val major = number("MAJOR")
+  val minor = number("MINOR")
+  return when (val level = state.getValue("LEVEL")) {
+    "none", "micro" -> "$major.$minor.${number("MICRO")}"
+    "minor" -> "$major.${minor + 1}.0"
+    "major" -> "${major + 1}.0.0"
+    else -> error("Unknown LEVEL '$level' in bin/release_tooling/VERSION")
+  }
+}
+
 group = "com.asgerjon"
 version = "0.2.0"
+
+// The release buttons stamp the line above with the version they
+// publish. A build made any other way passes -Pdev=<label> and is then
+// a development build of the next version, as in 0.2.1-dev68+3c01b9a
+// for -Pdev=68+3c01b9a. The Plugins page of the IDE shows that version,
+// so a build can be told from a release and from another build, and
+// the IDE does not offer the last release as an update to it.
+providers.gradleProperty("dev").orNull?.let { label ->
+  if (label.isBlank()) error("-Pdev needs a label, as in -Pdev=68+3c01b9a")
+  version = "${nextVersion()}-dev$label"
+}
 
 repositories {
   mavenCentral()
