@@ -63,6 +63,13 @@ class FakeModelServer : AutoCloseable {
     /** Answers 404. */
     MISSING,
 
+    /**
+     * Answers 404, but not before every other queued fault has been
+     * met: the requests those are for are under way by then, however
+     * slowly the client's threads get going.
+     */
+    LATE_MISSING,
+
     /** Ignores the range and sends the whole file with 200. */
     WHOLE,
 
@@ -190,6 +197,10 @@ class FakeModelServer : AutoCloseable {
       when (fault) {
         Fault.UNAVAILABLE -> x.sendResponseHeaders(503, -1)
         Fault.MISSING -> x.sendResponseHeaders(404, -1)
+        Fault.LATE_MISSING -> {
+          awaitOtherFaults()
+          x.sendResponseHeaders(404, -1)
+        }
         Fault.FORBIDDEN -> x.sendResponseHeaders(403, -1)
         Fault.WHOLE -> {
           x.sendResponseHeaders(200, whole.size.toLong())
@@ -230,6 +241,16 @@ class FakeModelServer : AutoCloseable {
       }
     } catch (_: IOException) {
       // The client gave up on this request, as the tests intend.
+    }
+  }
+
+  /** Waits until no queued fault is left, at most [GATE_MS]. */
+  private fun awaitOtherFaults() {
+    val end = System.nanoTime() + GATE_MS * 1_000_000
+    while (System.nanoTime() < end) {
+      val met = synchronized(faults) { faults.values.all { it.isEmpty() } }
+      if (met) return
+      Thread.sleep(5)
     }
   }
 
@@ -275,5 +296,8 @@ class FakeModelServer : AutoCloseable {
   companion object {
     /** The range a download asks for first, to find the file. */
     const val LOOKUP: String = "bytes=0-0"
+
+    /** The longest a late answer waits for the other requests. */
+    private const val GATE_MS = 10_000L
   }
 }

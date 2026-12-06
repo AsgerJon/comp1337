@@ -327,15 +327,19 @@ class DownloaderTest {
   fun aFailureStopsTheOtherPiecesAtOnce() {
     server.serve("/a.bin", bytes)
     server.stallMs = 10_000
-    server.fault("/a.bin", 0, Fault.MISSING)
+    // The 404 comes once the two stalling pieces are under way, so it
+    // is certain that there is something to stop.
+    server.fault("/a.bin", 0, Fault.LATE_MISSING)
     server.fault("/a.bin", 50_000, Fault.STALL_BODY)
     server.fault("/a.bin", 100_000, Fault.STALL_BODY)
     val started = System.nanoTime()
     val e = refused(d = downloader(stallMs = 60_000))
     val tookMs = (System.nanoTime() - started) / 1_000_000
     assertEquals("Download of a.bin failed: HTTP 404", e.reason)
-    assertTrue(tookMs < 3_000, "took $tookMs ms")
+    // Far less than the 10 s that the stalling pieces would take.
+    assertTrue(tookMs < 5_000, "took $tookMs ms")
     assertEquals(1, server.rangeRequests("/a.bin", 50_000))
+    assertEquals(1, server.rangeRequests("/a.bin", 100_000))
     assertEquals(0, server.rangeRequests("/a.bin", 150_000))
   }
 
@@ -343,14 +347,16 @@ class DownloaderTest {
   fun aFailureDoesNotWaitForPiecesWithoutHeaders() {
     server.serve("/a.bin", bytes)
     server.stallMs = 10_000
-    server.fault("/a.bin", 0, Fault.MISSING)
+    server.fault("/a.bin", 0, Fault.LATE_MISSING)
     server.fault("/a.bin", 50_000, Fault.STALL_HEADERS)
     server.fault("/a.bin", 100_000, Fault.STALL_HEADERS)
     val started = System.nanoTime()
     val e = refused(d = downloader(stallMs = 60_000))
     val tookMs = (System.nanoTime() - started) / 1_000_000
     assertEquals("Download of a.bin failed: HTTP 404", e.reason)
-    assertTrue(tookMs < 3_000, "took $tookMs ms")
+    assertTrue(tookMs < 5_000, "took $tookMs ms")
+    assertEquals(1, server.rangeRequests("/a.bin", 50_000))
+    assertEquals(1, server.rangeRequests("/a.bin", 100_000))
   }
 
   @Test
