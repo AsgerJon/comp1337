@@ -12,13 +12,15 @@ private const val HF = "https://huggingface.co/ggml-org/"
  */
 enum class ManagedModel(
   val id: String,
-  val label: String,
+  val title: String,
+  val hint: String,
   val contextTokens: Int,
   val artifact: Artifact,
 ) {
   QWEN_0_5B(
     "qwen2.5-coder-0.5b",
-    "Qwen2.5-Coder 0.5B, 0.5 GB (fine on CPU)",
+    "Qwen2.5-Coder 0.5B",
+    "fine on CPU",
     32_768,
     Artifact(
       HF + "Qwen2.5-Coder-0.5B-Q8_0-GGUF/resolve/" +
@@ -31,7 +33,8 @@ enum class ManagedModel(
   ),
   QWEN_1_5B(
     "qwen2.5-coder-1.5b",
-    "Qwen2.5-Coder 1.5B, 1.6 GB (default, about 3 GB VRAM)",
+    "Qwen2.5-Coder 1.5B",
+    "default, about 3 GB VRAM",
     32_768,
     Artifact(
       HF + "Qwen2.5-Coder-1.5B-Q8_0-GGUF/resolve/" +
@@ -44,7 +47,8 @@ enum class ManagedModel(
   ),
   QWEN_7B(
     "qwen2.5-coder-7b",
-    "Qwen2.5-Coder 7B, 8.1 GB (needs about 10 GB VRAM)",
+    "Qwen2.5-Coder 7B",
+    "needs about 10 GB VRAM",
     16_384,
     Artifact(
       HF + "Qwen2.5-Coder-7B-Q8_0-GGUF/resolve/" +
@@ -55,6 +59,12 @@ enum class ManagedModel(
       "0ef48dc94a3c551a6736ac2601de38413dc9aa9318534b16e8baee08290a4aaf",
     ),
   );
+
+  /** The download's size as people read it, such as "1.6 GB". */
+  val size: String get() = ByteSize.text(artifact.size)
+
+  /** Name, size and hint in one line, for messages. */
+  val label: String get() = "$title, $size ($hint)"
 
   companion object {
     val ids: List<String> = entries.map { it.id }

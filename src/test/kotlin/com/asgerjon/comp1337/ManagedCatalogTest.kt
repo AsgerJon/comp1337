@@ -84,11 +84,27 @@ class ManagedCatalogTest {
     )
     assertEquals(
       listOf(
-        "Qwen2.5-Coder 0.5B, 0.5 GB (fine on CPU)",
+        "Qwen2.5-Coder 0.5B, 531 MB (fine on CPU)",
         "Qwen2.5-Coder 1.5B, 1.6 GB (default, about 3 GB VRAM)",
         "Qwen2.5-Coder 7B, 8.1 GB (needs about 10 GB VRAM)",
       ),
       ManagedModel.entries.map { it.label },
+    )
+    assertEquals(
+      listOf("Qwen2.5-Coder 0.5B", "Qwen2.5-Coder 1.5B", "Qwen2.5-Coder 7B"),
+      ManagedModel.entries.map { it.title },
+    )
+    assertEquals(
+      listOf(
+        "fine on CPU",
+        "default, about 3 GB VRAM",
+        "needs about 10 GB VRAM",
+      ),
+      ManagedModel.entries.map { it.hint },
+    )
+    assertEquals(
+      listOf("531 MB", "1.6 GB", "8.1 GB"),
+      ManagedModel.entries.map { it.size },
     )
     for (m in ManagedModel.entries) assertSame(m, ManagedModel.fromId(m.id))
     val e = assertFailsWith<Comp1337Exception> { ManagedModel.fromId("3b") }

@@ -17,6 +17,7 @@ class CompletionConfigTest {
     assertSame(ManagedModel.QWEN_1_5B, c.managedModel)
     assertTrue(c.useGpu)
     assertTrue(c.recordFeedback)
+    assertFalse(c.recordWords)
     assertEquals(30, c.keepSeconds)
     assertTrue(c.useHistory)
     assertEquals(60_000, c.historyChars)
@@ -39,6 +40,7 @@ class CompletionConfigTest {
       managedModel = "qwen2.5-coder-7b"
       useGpu = false
       recordFeedback = false
+      recordWords = true
       useHistory = false
       backend = "llamacpp"
       fimTemplate = "codestral"
@@ -48,6 +50,7 @@ class CompletionConfigTest {
     assertSame(ManagedModel.QWEN_7B, c.managedModel)
     assertFalse(c.useGpu)
     assertFalse(c.recordFeedback)
+    assertTrue(c.recordWords)
     assertFalse(c.useHistory)
     assertSame(Backend.LLAMACPP, c.backend)
     assertSame(FimTemplate.CODESTRAL, c.fimTemplate)
@@ -168,13 +171,13 @@ class CompletionConfigTest {
       { it.maxTokens },
     ),
     IntField(
-      "Prefix chars",
+      "Context (chars)",
       CompletionConfig.PREFIX_CHARS_RANGE,
       { s, v -> s.prefixChars = v },
       { it.prefixChars },
     ),
     IntField(
-      "Suffix chars",
+      "Code after the caret (chars)",
       CompletionConfig.SUFFIX_CHARS_RANGE,
       { s, v -> s.suffixChars = v },
       { it.suffixChars },
@@ -309,6 +312,11 @@ class CompletionConfigTest {
       "http://0127.0.0.1" to "0127.0.0.1",
       "http://127.0.0.1.example" to "127.0.0.1.example",
       "http://127.example" to "127.example",
+      // Found by the fuzz tests: not an address, so Java asks DNS.
+      "http://127." to "127.",
+      "http://127.:1234/v1" to "127.",
+      "http://127" to "127",
+      "http://1." to "1.",
     )
     for ((endpoint, host) in cases) {
       assertEquals(
@@ -317,6 +325,16 @@ class CompletionConfigTest {
         endpoint,
       )
     }
+  }
+
+  @Test
+  fun anAddressOnAnInterfaceThatIsNotThereIsNotLoopback() {
+    // A '%' in an IPv6 address names a network interface; the fuzz
+    // tests found that an unknown one made the check blow up.
+    assertEquals(
+      notLoopback("::1%nosuchinterface0"),
+      CompletionConfig.endpointProblem("http://[::1%nosuchinterface0]:80"),
+    )
   }
 
   @Test

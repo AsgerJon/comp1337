@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -20,7 +21,12 @@ class ManagedRuntimeTest {
   private val launches = mutableListOf<List<String>>()
   private val processes = ArrayDeque<FakeProcess>()
   private val platforms = mutableListOf<Platform>()
-  private val models = mutableListOf<ManagedModel>()
+  private val asked = mutableListOf<ManagedModel>()
+  private var onAsk: () -> Unit = {}
+
+  private val small = ManagedModel.QWEN_0_5B
+  private val usual = ManagedModel.QWEN_1_5B
+  private val big = ManagedModel.QWEN_7B
 
   private val archive = gzip(
     tar(
@@ -31,8 +37,16 @@ class ManagedRuntimeTest {
       ),
     )
   )
-  private val weights = ByteArray(10) { 3 }
+  private val archiveSize = archive.size.toLong()
   private var now = 0L
+
+  /** Every model gets its own weights: 10, 11 and 12 bytes. */
+  private fun weights(model: ManagedModel): ByteArray =
+    ByteArray(10 + model.ordinal) { 3 }
+
+  private fun modelPath(model: ManagedModel): Path = dir.resolve(
+    "models/${sha256(weights(model)).take(12)}-${model.id}.gguf"
+  )
 
   @AfterTest
   fun stop() {
@@ -41,29 +55,34 @@ class ManagedRuntimeTest {
 
   private fun runtime(
     os: String = "Linux",
-    buildSize: Long = archive.size.toLong(),
-    modelSize: Long = weights.size.toLong(),
+    pinnedSize: Long? = null,
   ): ManagedRuntime {
     server.serve("/s.tar.gz", archive)
-    server.serve("/m.gguf", weights)
     val build = ServerBuild(
       Platform.LINUX_X64,
       Artifact(
         server.url("/s.tar.gz"),
         "s.tar.gz",
-        buildSize,
+        archiveSize,
         sha256(archive),
       ),
       ArchiveKind.TAR_GZ,
       "llama-b12370/llama-server",
     )
-    val model = Artifact(
-      server.url("/m.gguf"),
-      "m.gguf",
-      modelSize,
-      sha256(weights),
+    val artifacts = ManagedModel.entries.associateWith {
+      val bytes = weights(it)
+      server.serve("/${it.id}.gguf", bytes)
+      Artifact(
+        server.url("/${it.id}.gguf"),
+        "${it.id}.gguf",
+        pinnedSize ?: bytes.size.toLong(),
+        sha256(bytes),
+      )
+    }
+    val installer = Installer(
+      dir,
+      Downloader(HttpClient.newHttpClient(), 4, 1_000, 5_000),
     )
-    val installer = Installer(dir, Downloader(HttpClient.newHttpClient()))
     val supervisor = ServerSupervisor(
       { argv, _, _ ->
         launches += argv
@@ -87,8 +106,9 @@ class ManagedRuntimeTest {
         build
       },
       {
-        models += it
-        model
+        asked += it
+        onAsk()
+        artifacts.getValue(it)
       },
       installer,
       supervisor,
@@ -101,35 +121,31 @@ class ManagedRuntimeTest {
     val e = assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
     assertSame(Fix.INSTALL_MANAGED, e.fix)
     assertEquals(
-      "Managed mode needs llama-server and Qwen2.5-Coder 1.5B, 1.6 GB " +
-        "(default, about 3 GB VRAM): 1 MB to download from github.com " +
-        "and huggingface.co",
+      "Managed mode needs llama-server and Qwen2.5-Coder 1.5B: " +
+        "${archiveSize + 11} bytes to download from github.com and " +
+        "huggingface.co",
       e.reason,
     )
     assertEquals(listOf(Platform.LINUX_X64), platforms)
-    assertEquals(listOf(ManagedModel.QWEN_1_5B), models)
+    assertEquals(listOf(usual), asked)
   }
 
   @Test
-  fun pendingMegabytesRoundUp() {
-    assertEquals(
-      1,
-      runtime(buildSize = 999_999, modelSize = 1)
-        .pendingMegabytes(config {}),
-    )
-    assertEquals(
-      2,
-      runtime(buildSize = 1_000_000, modelSize = 1)
-        .pendingMegabytes(config { managedModel = "qwen2.5-coder-7b" }),
-    )
-    assertEquals(ManagedModel.QWEN_7B, models.last())
+  fun pendingBytesCountWhatIsMissing() {
+    val r = runtime()
+    assertEquals(archiveSize + 12, r.pendingBytes(big))
+    assertEquals(big, asked.last())
+    r.install(big) { _, _ -> }
+    assertEquals(0, r.pendingBytes(big))
+    assertEquals(10, r.pendingBytes(small))
   }
 
   @Test
   fun installThenServeWithTheGpuChoice() {
     val r = runtime()
-    val i = r.install(config {}) { _, _ -> }
-    assertEquals(0, r.pendingMegabytes(config {}))
+    val i = r.install(usual) { _, _ -> }
+    assertEquals(modelPath(usual), i.model)
+    assertEquals(0, r.pendingBytes(usual))
     processes += FakeProcess(true, 0)
     now = 1_000
     val c = config {
@@ -156,12 +172,12 @@ class ManagedRuntimeTest {
   @Test
   fun installingAgainClearsARememberedStartupFailure() {
     val r = runtime()
-    r.install(config {}) { _, _ -> }
+    r.install(usual) { _, _ -> }
     processes += FakeProcess(false, 1)
     assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
     assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
     assertEquals(1, launches.size)
-    r.install(config {}) { _, _ -> }
+    r.install(usual) { _, _ -> }
     processes += FakeProcess(true, 0)
     r.resolve(config {})
     assertEquals(2, launches.size)
@@ -181,19 +197,114 @@ class ManagedRuntimeTest {
     Files.createDirectories(stale.parent)
     Files.write(stale, ByteArray(5))
     val r = runtime()
-    r.install(config {}) { _, _ -> }
+    r.install(usual) { _, _ -> }
     assertFalse(Files.exists(stale))
-    assertEquals(
-      listOf(ManagedModel.QWEN_1_5B) + ManagedModel.entries,
-      models,
-    )
-    assertEquals(11, r.downloadedBytes())
+    assertEquals(listOf(usual) + ManagedModel.entries, asked)
+    assertEquals(12, r.downloadedBytes())
     val p = FakeProcess(true, 0)
     processes += p
     r.resolve(config {})
-    assertEquals(11, r.deleteDownloads())
+    assertEquals(12, r.deleteDownloads())
     assertEquals(1, p.stops)
     assertEquals(0, r.downloadedBytes())
+    val e = assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
+    assertSame(Fix.INSTALL_MANAGED, e.fix)
+  }
+
+  @Test
+  fun aDownloadShowsInTheStatusOfItsModelOnly() {
+    val r = runtime()
+    val before = r.status(big)
+    assertSame(DownloadState.MISSING, before.state)
+    assertEquals(modelPath(big), before.path)
+    assertEquals(0, before.doneBytes)
+    assertEquals(12, before.totalBytes)
+    assertNull(r.downloading())
+    val reported = mutableListOf<Pair<Long, Long>>()
+    val during = mutableListOf<DownloadStatus>()
+    val others = mutableListOf<DownloadState>()
+    val running = mutableListOf<ManagedModel?>()
+    r.install(big) { done, total ->
+      reported += done to total
+      during += r.status(big)
+      others += r.status(small).state
+      running += r.downloading()
+    }
+    assertTrue(during.isNotEmpty())
+    for (status in during) {
+      assertSame(DownloadState.DOWNLOADING, status.state)
+      assertEquals(modelPath(big), status.path)
+    }
+    assertEquals(reported, during.map { it.doneBytes to it.totalBytes })
+    assertEquals(archiveSize + 12 to archiveSize + 12, reported.last())
+    assertEquals(setOf(DownloadState.MISSING), others.toSet())
+    assertEquals(setOf<ManagedModel?>(big), running.toSet())
+    assertNull(r.downloading())
+    val after = r.status(big)
+    assertSame(DownloadState.INSTALLED, after.state)
+    assertEquals(modelPath(big), after.path)
+    assertEquals(12, after.doneBytes)
+    assertEquals(12, after.totalBytes)
+    assertSame(DownloadState.MISSING, r.status(small).state)
+  }
+
+  @Test
+  fun anInstallCountsAsRunningFromItsStartToItsEnd() {
+    val r = runtime()
+    r.install(usual) { _, _ -> }
+    val seen = mutableListOf<ManagedModel?>()
+    onAsk = { seen += r.downloading() }
+    r.install(usual) { _, _ -> }
+    onAsk = {}
+    // Asked once before the install starts, then once per pin to prune.
+    assertEquals(listOf(null, usual, usual, usual), seen)
+    assertNull(r.downloading())
+  }
+
+  @Test
+  fun aFailedDownloadIsNoLongerShownAsRunning() {
+    val r = runtime(pinnedSize = 5)
+    assertFailsWith<Comp1337Exception> { r.install(small) { _, _ -> } }
+    assertNull(r.downloading())
+    assertSame(DownloadState.MISSING, r.status(small).state)
+  }
+
+  @Test
+  fun theServerBuildHasAStatusToo() {
+    val r = runtime()
+    val before = r.server()
+    assertSame(DownloadState.MISSING, before.state)
+    assertEquals(
+      dir.resolve("llama/b12370-${sha256(archive).take(12)}"),
+      before.path,
+    )
+    assertEquals(0, before.doneBytes)
+    assertEquals(archiveSize, before.totalBytes)
+    r.install(small) { _, _ -> }
+    val after = r.server()
+    assertSame(DownloadState.INSTALLED, after.state)
+    assertEquals(before.path, after.path)
+    assertEquals(archiveSize, after.doneBytes)
+    assertEquals(archiveSize, after.totalBytes)
+  }
+
+  @Test
+  fun removingAModelStopsTheServerOnlyIfItRunsThatModel() {
+    val r = runtime()
+    r.install(usual) { _, _ -> }
+    r.install(small) { _, _ -> }
+    val p = FakeProcess(true, 0)
+    processes += p
+    r.resolve(config {})
+    assertEquals(10, r.remove(small))
+    assertEquals(0, p.stops)
+    assertSame(DownloadState.MISSING, r.status(small).state)
+    assertSame(DownloadState.INSTALLED, r.status(usual).state)
+    assertEquals(11, r.remove(usual))
+    assertEquals(1, p.stops)
+    assertSame(DownloadState.MISSING, r.status(usual).state)
+    assertSame(DownloadState.INSTALLED, r.server().state)
+    assertEquals(0, r.remove(usual))
     val e = assertFailsWith<Comp1337Exception> { r.resolve(config {}) }
     assertSame(Fix.INSTALL_MANAGED, e.fix)
   }

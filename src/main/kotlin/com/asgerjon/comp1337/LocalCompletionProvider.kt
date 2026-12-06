@@ -9,6 +9,7 @@ import com.intellij.codeInsight.inline.completion.elements.*
 import com.intellij.codeInsight.inline.completion.suggestion.*
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiNameIdentifierOwner
 
@@ -21,6 +22,8 @@ class LocalCompletionProvider : InlineCompletionProvider {
     InlineCompletionProviderID("comp1337")
 
   override val insertHandler = AcceptedSuggestionHandler()
+
+  override val suggestionUpdateManager = PieceUpdates()
 
   override fun isEnabled(event: InlineCompletionEvent): Boolean =
     service<Comp1337Settings>().state.enabled &&
@@ -49,10 +52,14 @@ class LocalCompletionProvider : InlineCompletionProvider {
     }
     if (text.isEmpty()) return InlineCompletionSuggestion.Empty
     return object : InlineCompletionSingleSuggestion {
-      override suspend fun getVariant(): InlineCompletionVariant =
-        InlineCompletionVariant.build {
+      override suspend fun getVariant(): InlineCompletionVariant {
+        // The request travels with the suggestion, for PieceUpdates.
+        val data = UserDataHolderBase()
+        data.putUserData(PieceUpdates.REQUEST, request)
+        return InlineCompletionVariant.build(data) {
           emit(InlineCompletionGrayTextElement(text))
         }
+      }
     }
   }
 

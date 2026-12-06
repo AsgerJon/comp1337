@@ -6,14 +6,19 @@ import kotlin.test.assertSame
 
 class StatusTest {
   @Test
-  fun kindsHaveSymbolsAndLabels() {
+  fun kindsHaveSymbolsLabelsAndHeadlines() {
     assertEquals(
       listOf(
-        "○ off", "↓ needs download", "↓ downloading",
-        "… starting llama-server", "● ready", "… thinking", "⚠ slow",
-        "⚠ error",
+        "○ paused: Paused",
+        "↓ needs download: Waiting for a download",
+        "↓ downloading: Downloading",
+        "… starting: Starting",
+        "● ready: Running",
+        "… thinking: Running",
+        "⚠ slow: Running slowly",
+        "⚠ error: Problem",
       ),
-      StatusKind.entries.map { "${it.symbol} ${it.label}" },
+      StatusKind.entries.map { "${it.symbol} ${it.label}: ${it.headline}" },
     )
   }
 
@@ -25,12 +30,15 @@ class StatusTest {
   }
 
   @Test
-  fun theBoardStartsReadyAndNotifiesChangesOnly() {
+  fun theBoardStartsWaitingAndNotifiesChangesOnly() {
     val board = StatusBoard()
-    assertEquals("comp1337: ready. No request yet", board.current().tooltip)
+    assertEquals(
+      "comp1337: starting. Waiting for the first request",
+      board.current().tooltip,
+    )
     val heard = mutableListOf<String>()
     val handle = board.listen { heard += it.tooltip }
-    board.show(StatusKind.READY, "No request yet")
+    board.show(StatusKind.STARTING, "Waiting for the first request")
     board.show(StatusKind.THINKING, "a")
     board.show(StatusKind.THINKING, "a")
     board.show(StatusKind.THINKING, "b")
@@ -56,7 +64,31 @@ class StatusTest {
     val before = board.current()
     board.show(StatusKind.THINKING, "asking")
     board.restore(before)
-    assertSame(StatusKind.READY, board.current().kind)
-    assertEquals("No request yet", board.current().detail)
+    assertSame(StatusKind.STARTING, board.current().kind)
+    assertEquals("Waiting for the first request", board.current().detail)
+  }
+
+  @Test
+  fun whilePausedReportsAreIgnored() {
+    val board = StatusBoard()
+    val heard = mutableListOf<String>()
+    board.listen { heard += it.tooltip }
+    board.pause("until resumed")
+    board.pause("until resumed")
+    board.show(StatusKind.READY, "answered")
+    board.restore(Status(StatusKind.ERROR, "boom"))
+    assertSame(StatusKind.PAUSED, board.current().kind)
+    assertEquals("until resumed", board.current().detail)
+    board.resume(StatusKind.STARTING, "again")
+    board.resume(StatusKind.STARTING, "again")
+    board.show(StatusKind.READY, "answered")
+    assertEquals(
+      listOf(
+        "comp1337: paused. until resumed",
+        "comp1337: starting. again",
+        "comp1337: ready. answered",
+      ),
+      heard,
+    )
   }
 }

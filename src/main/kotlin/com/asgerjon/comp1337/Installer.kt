@@ -19,24 +19,36 @@ class Installer(private val root: Path, private val downloader: Downloader) {
   /** Where the server log goes. */
   val logFile: Path = root.resolve("logs").resolve("llama-server.log")
 
+  /** Where [build] is, or will be, unpacked. */
+  fun serverDir(build: ServerBuild): Path =
+    root.resolve(LLAMA)
+      .resolve("${ServerBuild.RELEASE}-${build.artifact.sha256.take(12)}")
+
+  /** Where [model] is, or will be, stored. */
+  fun modelFile(model: Artifact): Path =
+    root.resolve(MODELS)
+      .resolve("${model.sha256.take(12)}-${model.fileName}")
+
+  /** Whether [build]'s server binary is in place. */
+  fun hasServer(build: ServerBuild): Boolean =
+    Files.isRegularFile(executable(build))
+
+  /** Whether [model]'s file is in place. */
+  fun hasModel(model: Artifact): Boolean =
+    Files.isRegularFile(modelFile(model))
+
   /** The installation for [build] and [model], or null if incomplete. */
   fun installed(build: ServerBuild, model: Artifact): Installation? {
-    val executable = executable(build)
-    val gguf = modelFile(model)
-    if (!Files.isRegularFile(executable)) return null
-    if (!Files.isRegularFile(gguf)) return null
-    return Installation(executable, gguf)
+    if (!hasServer(build)) return null
+    if (!hasModel(model)) return null
+    return Installation(executable(build), modelFile(model))
   }
 
   /** Bytes still to download before [build] and [model] are installed. */
   fun pendingBytes(build: ServerBuild, model: Artifact): Long {
     var bytes = 0L
-    if (!Files.isRegularFile(executable(build))) {
-      bytes += build.artifact.size
-    }
-    if (!Files.isRegularFile(modelFile(model))) {
-      bytes += model.size
-    }
+    if (!hasServer(build)) bytes += build.artifact.size
+    if (!hasModel(model)) bytes += model.size
     return bytes
   }
 
@@ -53,7 +65,7 @@ class Installer(private val root: Path, private val downloader: Downloader) {
     val total = pendingBytes(build, model)
     var done = 0L
     val executable = executable(build)
-    if (!Files.isRegularFile(executable)) {
+    if (!hasServer(build)) {
       val archive =
         root.resolve(DOWNLOADS).resolve(build.artifact.fileName)
       downloader.download(build.artifact, archive) {
@@ -62,14 +74,14 @@ class Installer(private val root: Path, private val downloader: Downloader) {
       done += build.artifact.size
       Archives.unpack(archive, build.kind, serverDir(build))
       Files.delete(archive)
-      if (!Files.isRegularFile(executable)) {
+      if (!hasServer(build)) {
         throw Comp1337Exception(
           "${build.artifact.fileName} has no ${build.executable}"
         )
       }
     }
     val gguf = modelFile(model)
-    if (!Files.isRegularFile(gguf)) {
+    if (!hasModel(model)) {
       downloader.download(model, gguf) {
         progress.update(done + it, total)
       }
@@ -109,6 +121,19 @@ class Installer(private val root: Path, private val downloader: Downloader) {
     return freed
   }
 
+  /**
+   * Deletes [model]'s file and returns the bytes freed, 0 if it was not
+   * there. A server running that model must be stopped first, as for
+   * [deleteAll].
+   */
+  @Synchronized
+  fun deleteModel(model: Artifact): Long {
+    val file = modelFile(model)
+    val freed = bytes(file)
+    delete(file)
+    return freed
+  }
+
   private fun deleteAllBut(name: String, keep: Set<String>) {
     val dir = root.resolve(name)
     if (!Files.isDirectory(dir)) return
@@ -128,16 +153,8 @@ class Installer(private val root: Path, private val downloader: Downloader) {
   private fun bytes(path: Path): Long =
     path.toFile().walk().filter { it.isFile }.sumOf { it.length() }
 
-  private fun serverDir(build: ServerBuild): Path =
-    root.resolve(LLAMA)
-      .resolve("${ServerBuild.RELEASE}-${build.artifact.sha256.take(12)}")
-
   private fun executable(build: ServerBuild): Path =
     serverDir(build).resolve(build.executable)
-
-  private fun modelFile(model: Artifact): Path =
-    root.resolve(MODELS)
-      .resolve("${model.sha256.take(12)}-${model.fileName}")
 
   private companion object {
     const val LLAMA = "llama"

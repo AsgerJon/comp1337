@@ -8,8 +8,38 @@ plugins {
   jacoco
 }
 
+/**
+ * The version in work: the one that the first version heading of the
+ * change log names as not released yet. Fails if the change log names
+ * none, so a build never guesses what it is a build of.
+ */
+fun versionInWork(): String {
+  val heading = file("CHANGELOG.md").readLines()
+    .firstOrNull { it.startsWith("## ") }
+    ?: error("CHANGELOG.md has no version heading")
+  val named = Regex("""## (\d+\.\d+\.\d+) \(not released yet\)""")
+    .matchEntire(heading)
+    ?: error(
+      "CHANGELOG.md does not say which version is in work: its first " +
+        "version heading is '$heading', not '## X.Y.Z (not released yet)'"
+    )
+  return named.groupValues[1]
+}
+
 group = "com.asgerjon"
 version = "0.2.0"
+
+// The release buttons stamp the line above with the version they
+// publish. A build made any other way passes -Pdev=<label> and is then
+// a development build of the version in work, as in
+// 0.3.0-dev70+3c01b9a for -Pdev=70+3c01b9a. The Plugins page of the IDE
+// shows that version, so a build can be told from a release and from
+// another build, and the IDE does not offer the last release as an
+// update to it.
+providers.gradleProperty("dev").orNull?.let { label ->
+  if (label.isBlank()) error("-Pdev needs a label, as in -Pdev=70+3c01b9a")
+  version = "${versionInWork()}-dev$label"
+}
 
 repositories {
   mavenCentral()
@@ -66,34 +96,41 @@ intellijPlatform {
       untilBuild = provider { null }
     }
     changeNotes = """
+      <p><b>0.3.0</b>, the first feature update:</p>
       <ul>
-        <li>Managed mode: one-click download of a pinned, checksummed
-          llama-server and Qwen2.5-Coder model, run on loopback.</li>
-        <li>The managed server demands a fresh random API key per start
-          (passed by environment, not command line) and has /slots, the
-          web UI and cross-origin requests turned off.</li>
-        <li>External mode: optional API token, sent as a Bearer token and
-          kept in the IDE password storage.</li>
-        <li>A plugin icon: the crystal ball that sees your next line, in
-          a beret and an orange tie.</li>
-        <li>Downloads of older pins are deleted after each install, and
-          Settings has a Delete downloaded files button.</li>
-        <li>External mode is marked as advanced, with a setup guide linked
-          from the settings page and from its error notices.</li>
-        <li>Status bar indicator: ready, thinking, downloading, error,
-          with the reason in its tooltip.</li>
-        <li>Suggestions are cut at the end of the function around the
-          caret, and lose a line cut off by the token limit.</li>
-        <li>Accepted suggestions are kept locally and shown to the model
-          in front of every prompt; managed models get their full 32k
-          context for it.</li>
-        <li>Fix the prompt being split one character before the caret.</li>
-        <li>Debounce typing; stale requests are cancelled, not logged.</li>
-        <li>Refuse non-loopback endpoints; validate all settings.</li>
-        <li>Warn once per distinct failure instead of failing silently.</li>
-        <li>FIM templates for Qwen, StarCoder2, Code Llama, DeepSeek and
-          Codestral; trim text that repeats what follows the caret.</li>
+        <li><b>A new settings page</b> in three parts: Models, Status
+          and Fine Tuning.</li>
+        <li><b>Models</b>: each one on its own line with whether it is
+          downloaded, where it is saved, and its own Download, Cancel
+          and Remove.</li>
+        <li><b>Status</b> in plain words: Running, Starting,
+          Downloading, Waiting for a download, Running slowly, Problem
+          or Paused, with the reason and the button that fits.</li>
+        <li><b>Pause</b> stops llama-server at once, frees its memory,
+          and lasts across restarts until you resume. It replaces the
+          Enable box.</li>
+        <li><b>Try it</b>: a field on the settings page where you type
+          and see suggestions, accepted with Tab. Nothing typed there
+          is recorded.</li>
+        <li><b>Keys</b>: Ctrl+Alt+Right accepts the rest of the suggested
+          line, next to Tab for all of it and Ctrl+Right for a word.</li>
+        <li><b>Your history</b> as a list of records you can look
+          at, edit, delete, import and export. A record is the first
+          line of an accepted suggestion with the code in front of
+          it.</li>
+        <li><b>Uninstalling</b> asks whether the downloaded models
+          go too. Keeping them is the default.</li>
+        <li><b>Faster downloads</b>: in pieces over 8 connections at
+          once, and a stalled piece is fetched again.</li>
+        <li>Apply starts the model with the new settings right away,
+          and a failed start has a Try Again button.</li>
       </ul>
+      <p>
+        The details, and earlier versions, are in the
+        <a
+          href="https://github.com/AsgerJon/comp1337/blob/main/CHANGELOG.md"
+        >change log</a>.
+      </p>
     """.trimIndent()
   }
   pluginVerification {
@@ -128,6 +165,13 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/AcceptedSuggestionHandler*",
   "com/asgerjon/comp1337/Comp1337StatusWidget*",
   "com/asgerjon/comp1337/PasswordSafeTokenStore*",
+  "com/asgerjon/comp1337/AcceptLine*",
+  "com/asgerjon/comp1337/AcceptChain*",
+  "com/asgerjon/comp1337/PieceUpdates*",
+  "com/asgerjon/comp1337/UninstallWatch*",
+  "com/asgerjon/comp1337/StartListener*",
+  // The settings page: every class in the ui package.
+  "com/asgerjon/comp1337/ui/*",
 )
 
 jacoco {
@@ -171,6 +215,9 @@ pitest {
   junit5PluginVersion = "1.2.3"
   targetClasses = setOf("com.asgerjon.comp1337.*")
   excludedClasses = ideGlue.map { it.replace('/', '.') }.toSet()
+  // The fuzz tests try thousands of inputs each; running them for every
+  // mutant would take hours and kill nothing the other tests do not.
+  excludedTestClasses = setOf("com.asgerjon.comp1337.FuzzTest")
   mutators = setOf("STRONGER")
   threads = 8
   mutationThreshold = 100

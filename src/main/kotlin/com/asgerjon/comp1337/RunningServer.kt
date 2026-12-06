@@ -1,12 +1,15 @@
 package com.asgerjon.comp1337
 
+import java.nio.file.Path
+
 /**
- * A llama-server the supervisor started for [key], reachable at
- * [endpoint] with [apiKey] once [ready], and given up on at [deadlineMs]
- * otherwise.
+ * A llama-server the supervisor started for [key] with the model file
+ * [model], reachable at [endpoint] with [apiKey] once [ready], and given
+ * up on at [deadlineMs] otherwise.
  */
 class RunningServer(
   val key: List<String>,
+  val model: Path,
   val process: ServerProcess,
   val endpoint: String,
   private val apiKey: String,

@@ -20,7 +20,7 @@ class InstallerTest {
 
   private val server = FakeModelServer()
   private val installer by lazy {
-    Installer(dir, Downloader(HttpClient.newHttpClient()))
+    Installer(dir, Downloader(HttpClient.newHttpClient(), 4, 1_000, 5_000))
   }
 
   @AfterTest
@@ -78,6 +78,39 @@ class InstallerTest {
   }
 
   @Test
+  fun pathsAreKnownBeforeAnythingIsThere() {
+    val b = build(serverArchive)
+    assertEquals(
+      dir.resolve("llama/b12370-${b.artifact.sha256.take(12)}"),
+      installer.serverDir(b),
+    )
+    assertEquals(
+      dir.resolve("models/${modelA.sha256.take(12)}-a.gguf"),
+      installer.modelFile(modelA),
+    )
+    assertFalse(installer.hasServer(b))
+    assertFalse(installer.hasModel(modelA))
+    installer.install(b, modelA) { _, _ -> }
+    assertTrue(installer.hasServer(b))
+    assertTrue(installer.hasModel(modelA))
+    assertFalse(installer.hasModel(modelB))
+  }
+
+  @Test
+  fun deletingOneModelLeavesTheRest() {
+    val b = build(serverArchive)
+    assertEquals(0, installer.deleteModel(modelA))
+    installer.install(b, modelA) { _, _ -> }
+    installer.install(b, modelB) { _, _ -> }
+    assertEquals(3_000, installer.deleteModel(modelA))
+    assertFalse(installer.hasModel(modelA))
+    assertTrue(installer.hasModel(modelB))
+    assertTrue(installer.hasServer(b))
+    assertEquals(0, installer.deleteModel(modelA))
+    assertNotNull(installer.installed(b, modelB))
+  }
+
+  @Test
   fun installFetchesBothWithProgressAndContentAddressedPaths() {
     val b = build(serverArchive)
     val seen = mutableListOf<Pair<Long, Long>>()
@@ -85,6 +118,8 @@ class InstallerTest {
       seen += done to total
     }
     val total = b.artifact.size + modelA.size
+    // The server archive reports first, from 0; then the model.
+    assertEquals(0L, seen.first().first)
     assertTrue(seen.all { it.second == total })
     assertEquals(total, seen.last().first)
     assertTrue(seen.any { it.first == b.artifact.size })
@@ -126,7 +161,7 @@ class InstallerTest {
     server.requests.clear()
     val seen = mutableListOf<Pair<Long, Long>>()
     installer.install(b, modelB) { done, total -> seen += done to total }
-    assertEquals(listOf("/b.gguf"), server.requests.map { it.path })
+    assertEquals(setOf("/b.gguf"), server.requests.map { it.path }.toSet())
     assertEquals(modelB.size to modelB.size, seen.last())
   }
 
@@ -156,7 +191,10 @@ class InstallerTest {
       installer.install(b, modelA) { _, _ -> }
     }
     assertEquals("server.tar.gz has no llama-b12370/llama-server", e.reason)
-    assertEquals(listOf("/server.tar.gz"), server.requests.map { it.path })
+    assertEquals(
+      setOf("/server.tar.gz"),
+      server.requests.map { it.path }.toSet(),
+    )
   }
 
   private fun junk(path: String, size: Int): Path {
