@@ -48,7 +48,7 @@ class HistoryViewTest {
   @Test
   fun statsSayHowMuchThereIs() {
     assertEquals(
-      "412 kept, 37 undone, 1.3 MB on disk",
+      "Records: 412 kept, 37 undone, 1.3 MB on disk",
       HistoryView.stats(412, 37, 1_300_000),
     )
   }

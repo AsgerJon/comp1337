@@ -441,7 +441,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
       )
       notification.addAction(
         NotificationAction.createSimpleExpiring(
-          "Use my own server (advanced)"
+          "Use an external server (advanced)"
         ) {
           settings().mode = ServerMode.EXTERNAL.id
           settingsChanged()

@@ -39,6 +39,7 @@ class HistoryTableModel : AbstractTableModel() {
   }
 
   private companion object {
-    val COLUMNS = listOf("When", "File", "Result", "Suggestion")
+    val COLUMNS =
+      listOf("When", "File", "Result", "Accepted suggestion")
   }
 }

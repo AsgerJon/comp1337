@@ -171,13 +171,13 @@ class CompletionConfigTest {
       { it.maxTokens },
     ),
     IntField(
-      "Prefix chars",
+      "Context (chars)",
       CompletionConfig.PREFIX_CHARS_RANGE,
       { s, v -> s.prefixChars = v },
       { it.prefixChars },
     ),
     IntField(
-      "Suffix chars",
+      "Code after the caret (chars)",
       CompletionConfig.SUFFIX_CHARS_RANGE,
       { s, v -> s.suffixChars = v },
       { it.suffixChars },

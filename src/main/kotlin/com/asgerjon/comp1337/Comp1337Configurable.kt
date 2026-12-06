@@ -52,7 +52,7 @@ class Comp1337Configurable : Configurable {
     val s = service<Comp1337Settings>().state
     val service = service<LocalModelService>()
     val external =
-      JBCheckBox("Use my own server instead of the models above")
+      JBCheckBox("Use an external server instead of the models above")
     val modelsPart = ModelsSection(service, s) { external.isSelected }
     val statusPart = StatusSection(service, s)
     val historyPart = HistorySection(service, s)
@@ -63,9 +63,9 @@ class Comp1337Configurable : Configurable {
       collapsibleGroup("External Server (Advanced)") {
         row {
           text(
-            "For advanced users who run their own model server, such " +
-              "as LM Studio, Ollama or llama-server. The models above " +
-              "need no setup."
+            "For advanced users who run a model server of their " +
+              "own, such as LM Studio, Ollama or llama-server. The " +
+              "models above need no setup."
           )
         }
         row {
@@ -111,7 +111,7 @@ class Comp1337Configurable : Configurable {
           cell(tokenField)
             .align(AlignX.FILL)
             .comment(
-              "Only if your server requires one. Sent as " +
+              "Only if the server requires one. Sent as " +
                 "\"Authorization: Bearer &lt;token&gt;\" with every " +
                 "request. Kept in the IDE password storage, not in the " +
                 "settings files."
@@ -133,31 +133,39 @@ class Comp1337Configurable : Configurable {
           intTextField(CompletionConfig.KEEP_SECONDS_RANGE)
             .bindIntText(s::keepSeconds)
             .comment(
-              "How long an accepted suggestion must stay untouched to " +
-                "count as kept."
+              "How long an accepted suggestion must stay untouched " +
+                "for its record to be kept."
             )
         }
         row("History (characters):") {
           intTextField(CompletionConfig.HISTORY_CHARS_RANGE)
             .bindIntText(s::historyChars)
             .comment(
-              "How much of your history goes in front of every " +
-                "request, capped to what fits the model. Without a " +
-                "graphics card, keep this small: a long prompt slows " +
-                "every answer."
+              "How many characters of kept records go in front of " +
+                "every request, capped to what fits the model. " +
+                "Without a graphics card, keep this small: a long " +
+                "prompt slows every answer."
             )
         }
         row("Max tokens:") {
           intTextField(CompletionConfig.MAX_TOKENS_RANGE)
             .bindIntText(s::maxTokens)
         }
-        row("Prefix chars before caret:") {
+        row("Context (characters):") {
           intTextField(CompletionConfig.PREFIX_CHARS_RANGE)
             .bindIntText(s::prefixChars)
+            .comment(
+              "How much of the code in front of the caret the model " +
+                "is given as the context of a suggestion."
+            )
         }
-        row("Suffix chars after caret:") {
+        row("Code after the caret (characters):") {
           intTextField(CompletionConfig.SUFFIX_CHARS_RANGE)
             .bindIntText(s::suffixChars)
+            .comment(
+              "How much of the code behind the caret the model is " +
+                "given, so that a suggestion fits what follows."
+            )
         }
         row("Request timeout (ms):") {
           intTextField(CompletionConfig.TIMEOUT_MS_RANGE)

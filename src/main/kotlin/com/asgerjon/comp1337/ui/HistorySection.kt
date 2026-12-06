@@ -28,9 +28,9 @@ import javax.swing.JEditorPane
 
 /**
  * IDE glue: the history part of the settings page. It explains how the
- * history teaches comp1337, says how much there is, lists it, and lets
- * the user look at, edit, delete, import and export it. The work is
- * [com.asgerjon.comp1337.FeedbackLog]'s.
+ * records of accepted suggestions teach comp1337, says how many there
+ * are, lists them, and lets the user look at, edit, delete, import and
+ * export them. The work is [com.asgerjon.comp1337.FeedbackLog]'s.
  */
 class HistorySection(
   private val service: LocalModelService,
@@ -48,7 +48,7 @@ class HistorySection(
   fun build(panel: Panel) {
     table.setShowGrid(false)
     table.emptyText.text =
-      "No history yet. Accept a suggestion and it shows up here."
+      "No records yet. Accept a suggestion and its record shows up here."
     table.selectionModel.addListSelectionListener { enable() }
     for ((column, width) in WIDTHS.withIndex()) {
       table.columnModel.getColumn(column).preferredWidth = JBUI.scale(width)
@@ -65,22 +65,25 @@ class HistorySection(
     panel.group("Your History") {
       row {
         text(
-          "comp1337 learns from what you keep. Each time you accept " +
-            "a suggestion, the first line of what you took is " +
-            "recorded. Leave that line untouched for the keep time " +
-            "and it is <b>kept</b>. Your newest kept lines go in " +
-            "front of every request, so the model sees how you " +
-            "write. A line you take back with Undo is recorded as " +
+          "comp1337 learns from the suggestions you accept. An " +
+            "accepted suggestion leaves a <b>record</b>: its " +
+            "context, which is the code in front of it, and the " +
+            "first line of what was accepted. If that line is still " +
+            "untouched when the keep time ends, the record is " +
+            "<b>kept</b>. The newest kept records go in front of " +
+            "every request, so the model sees how you write. If the " +
+            "line is taken back with Undo, the record is " +
             "<b>undone</b> and is never shown to the model."
         )
       }
       row {
         comment(
-          "Only suggestions are recorded, never what you type. Your " +
-            "history stays on this machine unless you export it. To " +
-            "teach it yourself: delete what you do not want copied, " +
-            "edit an entry into what you would have written, or " +
-            "import a history from another machine."
+          "Rejected suggestions, the ones you ignore, leave no " +
+            "record, and nothing you type is ever recorded. Records " +
+            "stay on this machine unless you export them. To teach " +
+            "comp1337 yourself: delete records you do not want " +
+            "copied, edit a record into what you would have " +
+            "written, or import records from another machine."
         )
       }
       row { stats = text("").component }
@@ -94,21 +97,23 @@ class HistorySection(
       }
       lateinit var record: JBCheckBox
       row {
-        record = checkBox("Record the suggestions I accept")
+        record = checkBox("Record accepted suggestions")
           .bindSelected(settings::recordFeedback)
           .component
-        checkBox("Show the model what I kept")
+        checkBox("Show kept records to the model")
           .bindSelected(settings::useHistory)
       }
       indent {
         row {
-          checkBox("Also record words I take one at a time")
+          checkBox(
+            "Record suggestions that were accepted one word at a time"
+          )
             .bindSelected(settings::recordWords)
             .enabledIf(record.selected)
             .comment(
-              "Off: the word key adds nothing to your history, only " +
-                "Tab and the line key do. On: the words you take on " +
-                "one line are one entry."
+              "Off: only suggestions accepted with Tab or a line key " +
+                "leave a record. On: the words accepted on one line " +
+                "leave one record together."
             )
         }
       }
@@ -147,7 +152,7 @@ class HistorySection(
     val shown = service.shownToModel()
     val model = when {
       shown == null -> ""
-      shown == 0 -> ". The model is shown none of it right now."
+      shown == 0 -> ". The model is shown none of them right now."
       else -> ". The model is shown the newest <b>$shown</b> kept."
     }
     stats.text = HistoryView.stats(kept, undone, log.bytes()) + model
@@ -192,35 +197,36 @@ class HistorySection(
 
   private fun delete() {
     val gone = selected()
-    val what = if (gone.size == 1) "this entry" else "${gone.size} entries"
-    val question = "Are you sure you want to delete $what from your " +
-      "history? This cannot be undone."
-    if (!Ask.sure(question, "Delete From History", "Delete")) return
+    val what =
+      if (gone.size == 1) "this record" else "these ${gone.size} records"
+    val question =
+      "Are you sure you want to delete $what? This cannot be undone."
+    if (!Ask.sure(question, "Delete Records", "Delete")) return
     change { service.feedback.remove(gone) }
   }
 
   private fun deleteAll() {
-    val question = "Are you sure you want to delete your whole " +
-      "history? This cannot be undone. Export it first if you may " +
-      "want it back."
-    if (!Ask.sure(question, "Delete All History", "Delete")) return
+    val question = "Are you sure you want to delete every record in " +
+      "your history? This cannot be undone. Export them first if you " +
+      "may want them back."
+    if (!Ask.sure(question, "Delete All Records", "Delete")) return
     change { service.feedback.forget() }
   }
 
   private fun import() {
     val descriptor =
       FileChooserDescriptor(true, false, false, false, false, false)
-    descriptor.title = "Import History"
+    descriptor.title = "Import Records"
     descriptor.description =
-      "A history file that comp1337 exported (JSON lines)"
+      "A file of records that comp1337 exported (JSON lines)"
     val file = FileChooser.chooseFile(descriptor, table, null, null)
       ?: return
     change {
       val added = service.feedback.importFrom(Path.of(file.path))
       Messages.showInfoMessage(
         table,
-        "Added $added entries to your history. Entries you already " +
-          "had were skipped.",
+        "Added $added records to your history. Records that were " +
+          "already in it were skipped.",
         "comp1337",
       )
     }
@@ -228,8 +234,8 @@ class HistorySection(
 
   private fun export() {
     val descriptor = FileSaverDescriptor(
-      "Export History",
-      "Saves your whole history as one file (JSON lines)",
+      "Export Records",
+      "Saves every record, kept and undone, as one file (JSON lines)",
       "jsonl",
     )
     val dialog = FileChooserFactory.getInstance()
@@ -240,7 +246,7 @@ class HistorySection(
       val count = service.feedback.exportTo(target.file.toPath())
       Messages.showInfoMessage(
         table,
-        "Wrote $count entries to ${target.file}.",
+        "Wrote $count records to ${target.file}.",
         "comp1337",
       )
     }

@@ -80,19 +80,19 @@ A suggestion can be taken whole or a piece at a time:
   key in the table can be changed there.
 - The [Try it](#try-it) field in the settings takes the same keys.
 
-**What each key adds to your history.** An entry in
-[your history](#your-history-in-every-prompt) is never more than one
-line, whichever key you use:
+**What each key leaves in your history.** An accepted suggestion
+leaves a [record](#your-history-in-every-prompt), and a record is never
+more than one line, whichever key accepted it:
 
-- **Tab** adds the first line of what it inserted.
-- **A line key** adds the line it took, so three presses are three
-  entries.
-- **The word key** adds nothing, unless you tick **Also record words I
-  take one at a time** under Your History. Then the words you take on
-  one line are one entry, together with the rest of that line if you
-  take it right after them.
+- **Tab** leaves a record of the first line of what it inserted.
+- **A line key** leaves a record of the line it took, so three presses
+  are three records.
+- **The word key** leaves nothing, unless you tick **Record suggestions
+  that were accepted one word at a time** under Your History. Then the
+  words accepted on one line are one record, together with the rest of
+  that line if it is accepted right after them.
 
-What you type yourself is never part of an entry.
+What you type yourself is never part of a record.
 
 ## The settings page
 
@@ -213,7 +213,7 @@ moving the caret dismisses it.
   as a real editor, so it is the quick way to see whether comp1337
   works, to compare models, and to see what a setting does. It uses
   the settings as applied, so click **Apply** first if you changed any.
-- **Nothing you type or accept there is recorded** in your history.
+- **Nothing typed or accepted there leaves a record** in your history.
 - One difference from a real editor: there the suggestion is cut where
   the function around the caret ends, which needs a real file. In the
   Try it field it is not, so a suggestion can run longer.
@@ -222,37 +222,37 @@ moving the caret dismisses it.
 
 ### Your History
 
-comp1337 learns from what you keep: the suggestions you accepted and
-left alone are shown to the model in front of every request, so it
-leans toward how you write. How that works, and exactly what is
-recorded, is in
-[Your history in every prompt](#your-history-in-every-prompt). This
-part of the page is where you see and manage it.
+comp1337 learns from the suggestions you accept. An accepted
+suggestion leaves a **record**: its context, which is the code in
+front of it, and the first line of what was accepted. The newest kept
+records are shown to the model in front of every request, so it leans
+toward how you write. How that works, and exactly what a record holds,
+is in [Your history in every prompt](#your-history-in-every-prompt).
+This part of the page is where you see and manage the records.
 
-- **How much there is**, in one line, for example
-  `412 kept, 37 undone, 1.3 MB on disk. The model is shown the newest
-  96 kept.` The model is shown as many of the newest kept suggestions
-  as fit the history size under Fine Tuning.
-- **The list** has every entry, newest first: when, in which file,
-  whether it was kept or undone, and the first line of the suggestion
-  with how many more lines it has.
+- **How many there are**, in one line, for example
+  `Records: 412 kept, 37 undone, 1.3 MB on disk. The model is shown
+  the newest 96 kept.` The model is shown as many of the newest kept
+  records as fit the history size under Fine Tuning.
+- **The list** has every record, newest first: when, in which file,
+  whether it was kept or undone, and the accepted suggestion.
 
 | Button | What it does |
 | --- | --- |
-| **View and Edit...** | Opens the selected entry (so does a double-click): the code before the suggestion, the suggestion, the code after it, and a box for whether it counts as kept. **Save** puts your version in its place; the time, file and model stay. |
-| **Delete...** | Asks, then deletes the selected entries. Select several with Shift or Ctrl. |
-| **Import...** | Adds the entries of a file that Export wrote. |
-| **Export...** | Writes the whole history, kept and undone, to a file you choose. |
-| **Delete All...** | Asks, then deletes the whole history. |
+| **View and Edit...** | Opens the selected record (so does a double-click): its context, the accepted suggestion, the code after it, and a box for whether the record counts as kept. **Save** puts your version in its place; the time, file and model stay. |
+| **Delete...** | Asks, then deletes the selected records. Select several with Shift or Ctrl. |
+| **Import...** | Adds the records of a file that Export wrote. |
+| **Export...** | Writes every record, kept and undone, to a file you choose. |
+| **Delete All...** | Asks, then deletes every record. |
 
 Ways to teach comp1337 with it:
 
-- **Delete** what you do not want copied. A suggestion you accepted
+- **Delete** records you do not want copied. A suggestion you accepted
   but would not write that way again keeps showing the model that
-  style until it is gone.
-- **Edit** an entry into what you would have written. The model is
+  style until its record is gone.
+- **Edit** a record into what you would have written. The model is
   shown your version from the next request on.
-- **Untick Kept** in the entry's window to keep an entry on record
+- **Untick Kept** in the record's window to keep a record on file
   without showing it to the model.
 - **Export** on one machine and **Import** on another to take your
   style with you, or to share a team's.
@@ -262,25 +262,25 @@ Ways to teach comp1337 with it:
 
 Import is careful:
 
-- Imported entries are added after yours, in the file's order, as the
+- Imported records are added after yours, in the file's order, as the
   newest. When not everything fits in a request, the newest are the
   ones the model is shown.
-- An entry you already have, the same in every field, is skipped, so
+- A record you already have, the same in every field, is skipped, so
   importing the same file twice changes nothing.
-- If any line of the file is not a history entry, the whole file is
-  refused with the number of that line, and your history is not
-  touched.
+- If any line of the file is not a record, the whole file is refused
+  with the number of that line, and your history is not touched.
 
 Three boxes under the list, all waiting for Apply:
 
-- **Record the suggestions I accept.** Off: nothing new is recorded.
-  What is already there stays and is still shown to the model.
-- **Show the model what I kept.** Off: the history stays on disk, and
-  keeps growing if the first box is on, but is left out of requests.
-- **Also record words I take one at a time.** Off, as it is at first:
-  the word key adds nothing to your history, only Tab and the line
-  keys do. On: the words you take on one line are one entry. It is
-  greyed while the first box is off.
+- **Record accepted suggestions.** Off: no new records are made. The
+  records already there stay and are still shown to the model.
+- **Show kept records to the model.** Off: the records stay on disk,
+  and new ones are still made if the first box is on, but they are
+  left out of requests.
+- **Record suggestions that were accepted one word at a time.** Off,
+  as it is at first: only suggestions accepted with Tab or a line key
+  leave a record. On: the words accepted on one line leave one record
+  together. It is greyed while the first box is off.
 
 If the history file cannot be read, this part says why in place of the
 numbers, and **Delete All...** starts a fresh one.
@@ -289,16 +289,17 @@ numbers, and **Delete All...** starts a fresh one.
 
 Two parts at the bottom, folded away until you click their titles:
 
-- **External Server (Advanced)**: tick **Use my own server instead of
-  the models above** to make comp1337 talk to a model server you run
-  yourself, and fill in its address. See
+- **External Server (Advanced)**: tick **Use an external server
+  instead of the models above** to make comp1337 talk to a model
+  server you run yourself, and fill in its address. See
   [External mode](#external-mode). It opens by itself when external
   mode is on.
 - **Fine Tuning (Advanced)**: the numbers. How long an accepted
-  suggestion must stay untouched to count as kept, how much history
-  goes in front of a request, how long a suggestion may be, how much
-  code around the caret is sent, the request timeout and the typing
-  pause. The defaults and ranges are under [Settings](#settings).
+  suggestion must stay untouched for its record to be kept, how many
+  characters of records go in front of a request, how long a
+  suggestion may be, how much context and how much code after the
+  caret is sent, the request timeout and the typing pause. The
+  defaults and ranges are under [Settings](#settings).
 
 ## Two ways to run the model
 
@@ -307,8 +308,8 @@ Two parts at the bottom, folded away until you click their titles:
 comp1337 downloads and runs the model server itself:
 
 1. On first use it shows a notification with **Download** and
-   **Use my own server (advanced)**. Nothing is downloaded until you
-   click Download, there or in the settings.
+   **Use an external server (advanced)**. Nothing is downloaded until
+   you click Download, there or in the settings.
 2. It fetches a pinned llama.cpp `llama-server` build (release `b12370`,
    13 to 38 MB) from GitHub and the chosen model from Hugging Face, and
    refuses either unless it matches the pinned SHA-256; see
@@ -399,8 +400,8 @@ Setup:
 1. Start a server on this machine with a **base** (FIM-capable, not
    instruct or chat) coder model, such as a Qwen2.5-Coder base model.
 2. In **Settings | Tools | comp1337**, open **External Server
-   (Advanced)** at the bottom, tick **Use my own server instead of the
-   models above**, and fill in the fields:
+   (Advanced)** at the bottom, tick **Use an external server instead
+   of the models above**, and fill in the fields:
 
    | Server | Backend | Endpoint | Model | FIM template |
    | --- | --- | --- | --- | --- |
@@ -449,57 +450,80 @@ Use a base (non-instruct) model for true FIM.
 ## Your history in every prompt
 
 comp1337 shows the model the suggestions you accepted, so completions
-lean toward how you write code. No training: the history is part of
-the prompt, and llama-server caches it.
+lean toward how you write code. No training: the records are part of
+the prompt, and llama-server caches them.
 
-**What is recorded.** Only suggestions, never what you type yourself,
-and of each acceptance one line at most:
+**The words used here and in the settings.**
+
+- **Suggestion**: any completion that comp1337 shows.
+  - **Accepted**: the part of a suggestion you took, whether a word
+    with the word key, a line with a line key, or all of it with Tab.
+  - **Rejected**: a suggestion you ignored. Nothing is recorded of
+    those.
+- **Context**: the code in front of a suggestion.
+- **Record**: what is saved of one accepted suggestion, its context
+  and the accepted text. A record is **kept** or **undone**, as
+  described below.
+- **History**: all your records together, in one file.
+
+**What is recorded.** Only accepted suggestions, never what you type
+yourself, and of each one line at most:
 
 - **Tab** inserts the whole suggestion, and its first line becomes the
-  entry. If the suggestion starts with a line end, that is its first
+  record. If the suggestion starts with a line end, that is its first
   line with text in it.
-- **A line key** makes an entry of the line it took. Take three lines
-  with it and you have three entries.
-- **The word key** makes no entry, unless **Also record words I take
-  one at a time** is ticked. Then the words you take one after the
-  other on one line are one entry, and the rest of that line joins it
-  if you take it right after them. Text you typed yourself between
-  two pieces is in no entry.
+- **A line key** leaves a record of the line it took. Take three lines
+  with it and you have three records.
+- **The word key** leaves no record, unless **Record suggestions that
+  were accepted one word at a time** is ticked. Then the words
+  accepted one after the other on one line are one record, and the
+  rest of that line joins it if it is accepted right after them. Text
+  you typed yourself between two pieces is in no record.
 
-Why one line: entries stay small and alike, so more of them fit in a
-request, and the code after an entry still shows the model how it
+Why one line: records stay small and alike, so more of them fit in a
+request, and the code after a record still shows the model how it
 went on. It also means that a change to a later line of a suggestion
-does not cost you the entry for its first line.
+does not cost you the record of its first line.
 
-What then happens to the entry:
+What then happens to the record:
 
 - **Still exactly as inserted** when the keep time (30 s by default)
   ends: kept, and shown to the model.
-- **Undone** with Undo: recorded as undone, never shown to the model (a
+- **Undone** with Undo: marked undone, never shown to the model (a
   code model imitates what it sees, so showing it would backfire).
-- **Edited or deleted by hand** within the keep time: not recorded.
+- **Edited or deleted by hand** within the keep time: dropped.
 
-Entries recorded by 0.2.0 can hold several lines. They stay as they
-are and are shown to the model as before.
+Records made by 0.2.0 can hold several lines. They stay as they are
+and are shown to the model as before.
 
-Each entry is one JSON line in `history.jsonl` in the IDE system
+Each record is one JSON line in `history.jsonl` in the IDE system
 folder, under `comp1337/`: the time, file, model, up to 1500 characters
-before the suggestion, the suggestion, and up to 500 after it. Nothing
-leaves the machine.
+of context, the accepted suggestion, and up to 500 characters of the
+code after it. Nothing leaves the machine.
 
-**How it is shown.** The accepted suggestions, each with up to 300
-characters before and 100 after, go in front of every prompt as files of
+**How much context.** The context of a request and the context in a
+record are separate amounts:
+
+| Where | In front of the suggestion | After it |
+| --- | --- | --- |
+| A request to the model | up to 4000 characters (Context under Fine Tuning) | up to 1000 (Code after the caret) |
+| A record on disk | up to 1500 characters | up to 500 |
+| A record shown to the model | the last 300 of those | the first 100 |
+
+**How it is shown.** The kept records, each with up to 300 characters
+of its context and 100 of the code after it, go in front of every
+prompt as files of
 a repository, the format Qwen2.5-Coder was trained on (llama-server's
 `input_extra` in managed mode; written into the prompt for the `qwen`
 template in external mode). Oldest first, so a new accept is appended
 and only that one file costs processing; everything before it stays in
 llama-server's prompt cache. When the library outgrows its budget it is
-reset to the newest history that fills three quarters of it, so the one
+reset to the newest records that fill three quarters of it, so the one
 full re-read this costs is rare. The startup warmup builds the cache.
 
-Managed mode gives the 0.5B and 1.5B models their full 32k-token context
-(16k for 7B), and the history budget (60,000 characters by default) is
-capped to what fits. Without a GPU, keep the budget small: a long
+Managed mode gives the 0.5B and 1.5B models their full window of 32k
+tokens (16k for 7B), and the history budget (60,000 characters by
+default) is capped to what fits. Without a GPU, keep the budget small: a long
 prompt slows every answer on a CPU.
 
 **The file.** One JSON object per line, each with seven string fields:
@@ -508,11 +532,12 @@ prompt slows every answer on a CPU.
 {"time":"2026-12-04T09:03:19.163Z","label":"accepted","file":"tokenizer.py","model":"qwen2.5-coder-1.5b","before":"def split_lines(text):\n  ","suggestion":"return text.splitlines()","after":"\n"}
 ```
 
-`label` is `accepted` (kept) or `undone`. `time` is when it was
-recorded; any text is allowed there, which helps when you write
-entries by hand. `file` is shown in the list; for the model only its
-ending matters, since it is shown each entry as a file with that
-ending. **Export...** in the
+`before` is the context, `suggestion` the accepted suggestion and
+`after` the code after it. `label` is `accepted` (kept) or `undone`.
+`time` is when it was recorded; any text is allowed there, which helps
+when you write records by hand. `file` is shown in the list; for the
+model only its ending matters, since it is shown each record as a file
+with that ending. **Export...** in the
 settings writes this format and **Import...** reads it; see
 [Your History](#your-history) for those and for editing and deleting.
 comp1337 rewrites the file through a copy that replaces it in one
@@ -521,7 +546,7 @@ step, so a crash in the middle leaves the old history.
 **When a change takes effect.** Editing, deleting or importing changes
 what the model is shown from the next request on. Because the history
 is the start of every prompt, llama-server has to read it again from
-the first changed entry, once, which can make that one request slow.
+the first changed record, once, which can make that one request slow.
 
 ## How completions work
 
@@ -573,20 +598,20 @@ four act at once or on Apply as described under
 | Pause or Resume | Status | running | | on and off; survives restarts |
 | Selected model | Models | Qwen2.5-Coder 1.5B | the three models | managed only |
 | Use the graphics card | Models | on | | managed only; `-ngl 999` or `0` |
-| Record the suggestions I accept | Your History | on | | build the history |
-| Also record words I take one at a time | Your History | off | | the word key adds to the history too |
-| Show the model what I kept | Your History | on | | history in prompts |
-| Use my own server | External Server | off | | external mode instead of managed |
+| Record accepted suggestions | Your History | on | | make records |
+| Record suggestions that were accepted one word at a time | Your History | off | | the word key leaves records too |
+| Show kept records to the model | Your History | on | | records in prompts |
+| Use an external server | External Server | off | | external mode instead of managed |
 | Backend | External Server | `openai` | `openai`, `llamacpp` | external only |
 | Endpoint | External Server | `http://127.0.0.1:1234/v1` | loopback only | external only |
 | Model | External Server | `qwen2.5-coder-1.5b` | required for `openai` | external only |
 | API token | External Server | empty | visible ASCII, no spaces | external only, in the keychain |
 | FIM template | External Server | `qwen` | see above | external `openai` only |
-| Keep time (s) | Fine Tuning | 30 | 1 to 600 | wait before judging an accept |
-| History (characters) | Fine Tuning | 60000 | 1000 to 300000 | capped to the context |
+| Keep time (s) | Fine Tuning | 30 | 1 to 600 | wait before a record is kept |
+| History (characters) | Fine Tuning | 60000 | 1000 to 300000 | records in a request; capped to what the model can read |
 | Max tokens | Fine Tuning | 64 | 1 to 1024 | generation budget |
-| Prefix chars | Fine Tuning | 4000 | 0 to 64000 | text before the caret |
-| Suffix chars | Fine Tuning | 1000 | 0 to 64000 | text after the caret |
+| Context (characters) | Fine Tuning | 4000 | 0 to 64000 | code in front of the caret |
+| Code after the caret (characters) | Fine Tuning | 1000 | 0 to 64000 | code behind the caret |
 | Timeout (ms) | Fine Tuning | 1500 | 100 to 60000 | slower answers are dropped |
 | Debounce (ms) | Fine Tuning | 100 | 0 to 2000 | pause after typing |
 

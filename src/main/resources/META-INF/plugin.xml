@@ -46,8 +46,9 @@
       <b>You stay in charge</b>: the settings page says in plain words
       what comp1337 is doing and why, lets you pause it (which stops the
       model and frees its memory), has a field to try completions in,
-      and lists your history so you can look at, edit, delete, import
-      and export it. A status bar indicator shows the same status.
+      and lists the records of the suggestions you accepted, so you
+      can look at, edit, delete, import and export them. A status bar
+      indicator shows the same status.
     </p>
     <p>Configure it under <b>Settings | Tools | comp1337</b>.</p>
     <p>

@@ -46,18 +46,21 @@ connections instead of one. The README describes all of it under
   suggestion and Ctrl+Right for its next word were the IDE's keys
   already and work with comp1337; the README has the table. The Try it
   field takes all three.
-- **Your history as a list.** How many suggestions are kept and
-  undone, how much disk they take, how many the model is shown right
-  now, and every entry with its time, file, result and first line.
-- **View and edit a history entry.** The code before the suggestion,
-  the suggestion and the code after it, all three editable, and
-  whether the entry counts as kept. Turn a suggestion into what you
-  would have written, and the model is shown that instead.
-- **Delete single history entries**, not only the whole history.
-- **Import and export the history**, to move it to another machine or
-  to seed it with examples written by hand. Import adds entries as the
-  newest, skips those you already have, and refuses a file as a whole
-  if any line in it is not a history entry.
+- **Your history as a list of records.** A record is what is saved
+  of one accepted suggestion: its context, which is the code in front
+  of it, and the accepted text. The page says how many records are
+  kept and undone, how much disk they take and how many the model is
+  shown right now, and lists every record with its time, file, result
+  and accepted suggestion.
+- **View and edit a record.** Its context, the accepted suggestion
+  and the code after it, all three editable, and whether the record
+  counts as kept. Turn a suggestion into what you would have written,
+  and the model is shown that instead.
+- **Delete single records**, not only the whole history.
+- **Import and export the records**, to move them to another machine
+  or to seed the history with examples written by hand. Import adds
+  records as the newest, skips those you already have, and refuses a
+  file as a whole if any line in it is not a record.
 - **Downloads in pieces over 8 connections.** Files are fetched as
   16 MiB pieces over up to 8 connections at once, since one connection
   to a content network can be stuck far below the line's speed. In one
@@ -66,31 +69,36 @@ connections instead of one. The README describes all of it under
   or breaks off is fetched again, up to 4 times. GitHub and Hugging
   Face are asked once per download where the file is; the pieces come
   from their content networks.
-- **Also record words I take one at a time**, a box under Your
-  History that is off at first. Ticked, the words you take with the
-  word key on one line are one history entry, together with the rest
-  of that line if you take it right after them. Unticked, the word
-  key adds nothing to your history.
+- **Record suggestions that were accepted one word at a time**, a
+  box under Your History that is off at first. Ticked, the words
+  accepted with the word key on one line are one record, together
+  with the rest of that line if it is accepted right after them.
+  Unticked, the word key leaves no record.
 - **This change log**, and a README that starts with Getting started
   and describes every part of the settings page.
 
 ### Changed
 
-- **An entry in your history is one line.** Of each acceptance one
-  line at most is recorded: Tab records the first line of what it
-  inserted, and a line key the line it took, so three lines taken
-  with it are three entries. Entries stay small and alike, so more of
+- **A record is one line.** Of each accepted suggestion one line at
+  most is recorded: Tab leaves a record of the first line of what it
+  inserted, and a line key of the line it took, so three lines taken
+  with it are three records. Records stay small and alike, so more of
   them fit in a request, and a change to a later line of a suggestion
-  no longer costs you the entry for its first line. Before, only Tab
-  was recorded, with everything it inserted as one entry. Entries
+  no longer costs you the record of its first line. Before, only Tab
+  was recorded, with everything it inserted as one record. Records
   from 0.2.0 stay as they are.
+- **One set of words in the settings.** A suggestion is accepted or
+  rejected, the code in front of it is its context, and what is saved
+  of an accepted suggestion is a record. No label speaks in the first
+  person any more. In Fine Tuning, Prefix chars is now Context
+  (characters) and Suffix chars is Code after the caret (characters).
 - **Pause replaces the Enable box.** If you had comp1337 turned off,
   it now shows as Paused, and Resume turns it on. Turning it off used
   to leave llama-server running until the IDE closed; pausing stops
   it.
-- **External mode is a tick box**, "Use my own server instead of the
-  models above", under External Server (Advanced), in place of the
-  Mode list. Your choice carries over.
+- **External mode is a tick box**, "Use an external server instead
+  of the models above", under External Server (Advanced), in place of
+  the Mode list. Your choice carries over.
 - **Keep time and History (characters) moved** to Fine Tuning
   (Advanced), with the other numbers.
 - **Apply starts the model at once** with the new settings and warms
@@ -100,7 +108,7 @@ connections instead of one. The README describes all of it under
   the Remove button of each model. Both ask first.
 - **The settings page follows what happens** while it is open:
   download progress, a cancelled or failed download, the model
-  starting once its download is done, and new history entries.
+  starting once its download is done, and new records.
 - **Cancelling a download** takes effect within a fraction of a
   second, also on a stalled connection.
 - **A downloaded file is checked as a whole** against its pinned
@@ -109,8 +117,8 @@ connections instead of one. The README describes all of it under
   531 MB, not 0.5 GB.
 - **Status bar**: `○` now means paused, not off, and the tooltip words
   follow the settings page.
-- **Three boxes were renamed**: Use the graphics card, Record the
-  suggestions I accept, Show the model what I kept.
+- **Three boxes were renamed**: Use the graphics card, Record
+  accepted suggestions, Show kept records to the model.
 
 ### Fixed
 

@@ -121,9 +121,13 @@ data class CompletionConfig(
         fimTemplate = FimTemplate.fromId(s.fimTemplate),
         maxTokens = inRange("Max tokens", s.maxTokens, MAX_TOKENS_RANGE),
         prefixChars =
-          inRange("Prefix chars", s.prefixChars, PREFIX_CHARS_RANGE),
+          inRange("Context (chars)", s.prefixChars, PREFIX_CHARS_RANGE),
         suffixChars =
-          inRange("Suffix chars", s.suffixChars, SUFFIX_CHARS_RANGE),
+          inRange(
+            "Code after the caret (chars)",
+            s.suffixChars,
+            SUFFIX_CHARS_RANGE,
+          ),
         timeoutMs = inRange("Timeout (ms)", s.timeoutMs, TIMEOUT_MS_RANGE),
         debounceMs =
           inRange("Debounce (ms)", s.debounceMs, DEBOUNCE_MS_RANGE),

@@ -15,9 +15,9 @@ import java.time.ZoneId
 import javax.swing.JComponent
 
 /**
- * IDE glue: shows one history entry in full, the code before the
- * suggestion, the suggestion and the code after it, and lets the user
- * change all three and whether it counts as kept. The caller saves.
+ * IDE glue: shows one record in full, its context, the accepted
+ * suggestion and the code after it, and lets the user change all three
+ * and whether the record counts as kept. The caller saves.
  */
 class HistoryEntryDialog(
   parent: Component,
@@ -27,12 +27,12 @@ class HistoryEntryDialog(
   private val suggestion = area(entry.suggestion, MAIN_ROWS)
   private val after = area(entry.after, SIDE_ROWS)
   private val kept = JBCheckBox(
-    "Kept: the model may be shown this as an example of how I write",
+    "Kept: the model may be shown this record as an example",
     entry.label == FeedbackLabel.ACCEPTED,
   )
 
   init {
-    title = "History Entry"
+    title = "History Record"
     setOKButtonText("Save")
     init()
   }
@@ -54,9 +54,9 @@ class HistoryEntryDialog(
       val time = HistoryView.time(entry.time, ZoneId.systemDefault())
       comment("$time, in ${entry.file}, from ${entry.model}")
     }
-    row { label("Code before the suggestion:") }
+    row { label("Context, the code before the suggestion:") }
     row { scrollCell(before).align(Align.FILL) }.resizableRow()
-    row { label("The suggestion:") }
+    row { label("Accepted suggestion:") }
     row { scrollCell(suggestion).align(Align.FILL) }.resizableRow()
     row { label("Code after the suggestion:") }
     row { scrollCell(after).align(Align.FILL) }.resizableRow()

@@ -144,8 +144,8 @@ class ModelsSection(
           "Pick the one to use. A model you have downloaded stays " +
           "until you remove it."
       } else {
-        "<b>Not used in external mode</b>: comp1337 talks to your " +
-          "own server. See External server below."
+        "<b>Not used in external mode</b>: comp1337 talks to the " +
+          "external server. See External Server below."
       },
     )
     val program = try {
@@ -183,7 +183,7 @@ class ModelsSection(
     val sure = Ask.sure(
       "Are you sure you want to stop llama-server and remove it and " +
         "every downloaded model ($size)? You can download them again " +
-        "later. Your history is kept.",
+        "later. Your history is not touched.",
       "Remove All Downloads",
       "Remove",
     )

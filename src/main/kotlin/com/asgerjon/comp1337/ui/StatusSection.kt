@@ -66,10 +66,10 @@ class StatusSection(
       row { detail = text("").component }
       row {
         comment(
-          "<b>Try it</b>: type below and comp1337 suggests the rest " +
-            "in grey. ${key(WHOLE)} accepts it, ${key(WORD)} its next " +
-            "word and ${key(LINE)} the rest of its line. Nothing you " +
-            "type here is recorded."
+          "<b>Try it</b>: type below and comp1337 shows a " +
+            "suggestion in grey. ${key(WHOLE)} accepts all of it, " +
+            "${key(WORD)} its next word and ${key(LINE)} the rest of " +
+            "its line. Nothing typed or accepted here leaves a record."
         )
       }.topGap(TopGap.SMALL)
       row { cell(field.component).align(AlignX.FILL) }

@@ -97,7 +97,7 @@ class FeedbackLogTest {
     val e = assertFailsWith<Comp1337Exception> {
       l.replace(a, FeedbackLabel.ACCEPTED, "x", "y", "z")
     }
-    assertEquals("That entry is no longer in the history", e.reason)
+    assertEquals("That record is no longer in the history", e.reason)
     assertEquals(listOf("S", "s2"), l.entries().map { it.suggestion })
     l.replace(b, FeedbackLabel.ACCEPTED, "b2", "new", "a2")
     assertEquals(listOf("S", "new"), log().entries().map { it.suggestion })
@@ -169,7 +169,7 @@ class FeedbackLogTest {
     val target = other()
     val e = assertFailsWith<Comp1337Exception> { target.importFrom(file) }
     assertEquals(
-      "Line 3 of $file is not a history entry; nothing was imported",
+      "Line 3 of $file is not a record; nothing was imported",
       e.reason,
     )
     assertNull(e.fix)
@@ -279,7 +279,7 @@ class FeedbackLogTest {
       Files.writeString(path, "\n$line\n")
       val e = assertFailsWith<Comp1337Exception>(line) { log().entries() }
       assertEquals(
-        "Line 2 of $path is not a history entry; delete the " +
+        "Line 2 of $path is not a record; delete the " +
           "history to start over",
         e.reason,
       )

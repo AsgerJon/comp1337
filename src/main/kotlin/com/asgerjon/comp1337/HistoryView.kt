@@ -30,7 +30,8 @@ object HistoryView {
     return "$first (+$more lines)"
   }
 
-  /** How much history there is, in one line. */
+  /** How many records the history holds, in one line. */
   fun stats(kept: Int, undone: Int, bytes: Long): String =
-    "$kept kept, $undone undone, ${ByteSize.text(bytes)} on disk"
+    "Records: $kept kept, $undone undone, " +
+      "${ByteSize.text(bytes)} on disk"
 }

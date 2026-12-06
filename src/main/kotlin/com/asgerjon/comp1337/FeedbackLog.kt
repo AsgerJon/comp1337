@@ -114,7 +114,7 @@ class FeedbackLog(
     val next = loaded().toMutableList()
     val index = next.indexOf(old)
     if (index < 0) {
-      throw Comp1337Exception("That entry is no longer in the history")
+      throw Comp1337Exception("That record is no longer in the history")
     }
     val fresh = FeedbackEntry(
       old.time,
@@ -165,7 +165,7 @@ class FeedbackLog(
     for ((index, line) in lines.withIndex()) {
       if (line.isBlank()) continue
       val entry = parse(line) ?: throw Comp1337Exception(
-        "Line ${index + 1} of $from is not a history entry; nothing " +
+        "Line ${index + 1} of $from is not a record; nothing " +
           "was imported"
       )
       if (seen.add(fields(entry))) next.add(entry)
@@ -207,7 +207,7 @@ class FeedbackLog(
     for ((index, line) in lines.withIndex()) {
       if (line.isBlank()) continue
       val entry = parse(line) ?: throw Comp1337Exception(
-        "Line ${index + 1} of $path is not a history entry; delete " +
+        "Line ${index + 1} of $path is not a record; delete " +
           "the history to start over",
         null,
         Fix.DELETE_FEEDBACK,
