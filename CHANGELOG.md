@@ -7,7 +7,7 @@ channel. Only releases are listed here. How to install a development
 version is in the README, under
 [Development versions](README.md#development-versions).
 
-## 0.3.0 (not released yet)
+## 0.3.0 - 2026-12-06
 
 The first feature update. The settings page is new from top to bottom,
 comp1337 can be paused, models are downloaded and removed one by one,
