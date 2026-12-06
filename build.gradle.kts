@@ -96,6 +96,11 @@ intellijPlatform {
       untilBuild = provider { null }
     }
     changeNotes = """
+      <p><b>0.3.1</b>:</p>
+      <ul>
+        <li><b>Qwen2.5-Coder 14B</b> can be downloaded as a fourth
+          model, for graphics cards with about 20 GB of memory.</li>
+      </ul>
       <p><b>0.3.0</b>, the first feature update:</p>
       <ul>
         <li><b>A new settings page</b> in three parts: Models, Status

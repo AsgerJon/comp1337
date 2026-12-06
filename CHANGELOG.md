@@ -7,6 +7,17 @@ channel. Only releases are listed here. How to install a development
 version is in the README, under
 [Development versions](README.md#development-versions).
 
+## 0.3.1 (not released yet)
+
+### Added
+
+- **Qwen2.5-Coder 14B** as a fourth model to download, 16 GB, for
+  graphics cards with about 20 GB of memory. It is the largest
+  Qwen2.5-Coder on llama.cpp's own list of models for
+  fill-in-the-middle, and Apache 2.0 like the others. Like the 7B it
+  gets a window of 16k tokens, so that its cache fits next to its
+  weights.
+
 ## 0.3.0 - 2026-12-06
 
 The first feature update. The settings page is new from top to bottom,

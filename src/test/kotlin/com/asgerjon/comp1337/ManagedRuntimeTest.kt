@@ -257,7 +257,10 @@ class ManagedRuntimeTest {
     r.install(usual) { _, _ -> }
     onAsk = {}
     // Asked once before the install starts, then once per pin to prune.
-    assertEquals(listOf(null, usual, usual, usual), seen)
+    assertEquals(
+      listOf<ManagedModel?>(null) + ManagedModel.entries.map { usual },
+      seen,
+    )
     assertNull(r.downloading())
   }
 

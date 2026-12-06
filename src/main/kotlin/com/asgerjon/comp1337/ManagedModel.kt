@@ -5,8 +5,8 @@ private const val HF = "https://huggingface.co/ggml-org/"
 /**
  * Base (FIM-capable) GGUF models for managed mode, pinned to exact
  * Hugging Face revisions, with the context llama-server gives each:
- * the models' full 32k, except 16k for 7B, whose cache would not fit
- * next to its weights on common GPUs. All are Apache 2.0.
+ * the models' full 32k, except 16k for 7B and 14B, whose caches would
+ * not fit next to their weights on common GPUs. All are Apache 2.0.
  * Qwen2.5-Coder 3B is left out on purpose: it ships under a
  * research-only license.
  */
@@ -57,6 +57,20 @@ enum class ManagedModel(
       "qwen2.5-coder-7b-q8_0.gguf",
       8_098_525_600,
       "0ef48dc94a3c551a6736ac2601de38413dc9aa9318534b16e8baee08290a4aaf",
+    ),
+  ),
+  QWEN_14B(
+    "qwen2.5-coder-14b",
+    "Qwen2.5-Coder 14B",
+    "needs about 20 GB VRAM",
+    16_384,
+    Artifact(
+      HF + "Qwen2.5-Coder-14B-Q8_0-GGUF/resolve/" +
+        "ce12967dd30ed25e6d25a8c80422be7d30b672f3/" +
+        "qwen2.5-coder-14b-q8_0.gguf",
+      "qwen2.5-coder-14b-q8_0.gguf",
+      15_701_597_984,
+      "7101956845544551cb590b7dee3eaa4da7175d19fd60ff1a67ece0163a309b24",
     ),
   );
 

@@ -357,6 +357,7 @@ and web pages in your browser, cannot use it or watch your code go by:
 | Qwen2.5-Coder 0.5B | 531 MB | fine on CPU |
 | Qwen2.5-Coder 1.5B | 1.6 GB | default, about 3 GB VRAM |
 | Qwen2.5-Coder 7B | 8.1 GB | about 10 GB VRAM |
+| Qwen2.5-Coder 14B | 16 GB | about 20 GB VRAM |
 
 All are base (FIM-capable) Q8_0 GGUFs from `ggml-org`, Apache 2.0.
 
@@ -554,7 +555,7 @@ reset to the newest records that fill three quarters of it, so the one
 full re-read this costs is rare. The startup warmup builds the cache.
 
 Managed mode gives the 0.5B and 1.5B models their full window of 32k
-tokens (16k for 7B), and the history budget (60,000 characters by
+tokens (16k for 7B and 14B), and the history budget (60,000 characters by
 default) is capped to what fits. Without a GPU, keep the budget small: a long
 prompt slows every answer on a CPU.
 
@@ -628,7 +629,7 @@ described under [The settings page](#the-settings-page).
 | Setting | Where | Default | Range | Meaning |
 | --- | --- | --- | --- | --- |
 | Pause or Resume | Status | running | | on and off; survives restarts |
-| Selected model | Models | Qwen2.5-Coder 1.5B | the three models | managed only |
+| Selected model | Models | Qwen2.5-Coder 1.5B | the four models | managed only |
 | Use the graphics card | Models | on | | managed only; `-ngl 999` or `0` |
 | Record accepted suggestions | Fine Tuning | on | | make records |
 | Record suggestions that were accepted one word at a time | Fine Tuning | off | | the word key leaves records too |
