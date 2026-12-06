@@ -205,11 +205,16 @@ reason in plain words under it:
 
 ### Try it
 
-A small editor in the Status block. Type in it and, after the same
-short pause as in a real editor, comp1337 shows its suggestion in grey
-at the caret. **Tab** accepts it, and the [keys](#keys) for the next
-word and the rest of the line work as in a real editor; typing on or
-moving the caret dismisses it.
+An editor in the Status block, twelve lines tall, with line numbers.
+Type in it and, after the same short pause as in a real editor,
+comp1337 shows its suggestion in grey at the caret. **Tab** accepts
+it, and the [keys](#keys) for the next word and the rest of the line
+work as in a real editor; typing on or moving the caret dismisses it.
+
+It is dressed as a building site so that it cannot be mistaken for
+anything else on the page: a frame of black and yellow tape, a yellow
+strip for the line numbers, and yellow text on asphalt with keywords
+in orange. It looks the same under every theme of the IDE.
 
 - It asks the same model with the same settings and the same history
   as a real editor, so it is the quick way to see whether comp1337
