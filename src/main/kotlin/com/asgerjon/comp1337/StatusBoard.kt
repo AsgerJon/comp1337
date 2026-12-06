@@ -44,9 +44,23 @@ class StatusBoard {
     change(kind, detail)
   }
 
-  /** Puts [status] back, as after a cancelled request. */
-  fun restore(status: Status) {
-    show(status.kind, status.detail)
+  /**
+   * Shows [kind] and [detail] like [show], and returns what puts the
+   * status back that it replaced, as after a cancelled request. Putting
+   * back does nothing if the status has changed since: then somebody
+   * else has reported, and that report is newer than the old status.
+   */
+  @Synchronized
+  fun showDuring(kind: StatusKind, detail: String): Runnable {
+    val before = current
+    show(kind, detail)
+    val mine = current
+    return Runnable { putBack(mine, before) }
+  }
+
+  @Synchronized
+  private fun putBack(mine: Status, before: Status) {
+    if (current === mine) show(before.kind, before.detail)
   }
 
   /** Adds [listener] until the returned handle is closed. */

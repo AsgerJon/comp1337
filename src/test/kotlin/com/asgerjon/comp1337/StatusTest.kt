@@ -59,13 +59,38 @@ class StatusTest {
   }
 
   @Test
-  fun restorePutsAStatusBack() {
+  fun aStatusShownForAWhileCanBePutBack() {
     val board = StatusBoard()
-    val before = board.current()
-    board.show(StatusKind.THINKING, "asking")
-    board.restore(before)
+    val undo = board.showDuring(StatusKind.THINKING, "asking")
+    assertSame(StatusKind.THINKING, board.current().kind)
+    assertEquals("asking", board.current().detail)
+    undo.run()
     assertSame(StatusKind.STARTING, board.current().kind)
     assertEquals("Waiting for the first request", board.current().detail)
+  }
+
+  @Test
+  fun aNewerReportIsNotOverwrittenByPuttingBack() {
+    val board = StatusBoard()
+    val undo = board.showDuring(StatusKind.THINKING, "asking")
+    board.show(StatusKind.READY, "warmed up")
+    undo.run()
+    assertSame(StatusKind.READY, board.current().kind)
+    assertEquals("warmed up", board.current().detail)
+  }
+
+  @Test
+  fun twoRequestsPuttingBackLeaveNoThinkingBehind() {
+    val board = StatusBoard()
+    board.show(StatusKind.READY, "fine")
+    val first = board.showDuring(StatusKind.THINKING, "asking")
+    // The second replaces a status that says the same.
+    val second = board.showDuring(StatusKind.THINKING, "asking")
+    first.run()
+    assertSame(StatusKind.READY, board.current().kind)
+    second.run()
+    assertSame(StatusKind.READY, board.current().kind)
+    assertEquals("fine", board.current().detail)
   }
 
   @Test
@@ -76,7 +101,7 @@ class StatusTest {
     board.pause("until resumed")
     board.pause("until resumed")
     board.show(StatusKind.READY, "answered")
-    board.restore(Status(StatusKind.ERROR, "boom"))
+    board.showDuring(StatusKind.THINKING, "asking").run()
     assertSame(StatusKind.PAUSED, board.current().kind)
     assertEquals("until resumed", board.current().detail)
     board.resume(StatusKind.STARTING, "again")

@@ -145,6 +145,30 @@ The README describes all of it under
 - Clicking **Apply** while llama-server was still loading a model
   froze the settings dialog until loading had finished or failed.
 
+Race conditions, where the outcome depended on which of two threads
+got there first. They were found by a review of everything that two
+threads share, and each fix has a test that needs no luck to fail:
+
+- **llama-server could outlive the IDE, or run from deleted files.**
+  If the IDE was closed, or a model removed, at the moment a server
+  was being started, the stop found nothing to stop yet and the server
+  came up anyway. Every stop is now counted; a start that finds the
+  count changed stops its own server, and no server is started from
+  files while they are being deleted. This was in 0.2.0 as well.
+- **Pause and Resume while the model was loading could end in
+  "Problem: llama-server exited with code 143".** The request that was
+  waiting for the model took the stopped server for a failed start and
+  remembered it. A server that was stopped on purpose is no longer a
+  failed start, and a request that runs into a pause or a removal ends
+  quietly, with no notice.
+- **A llama-server that would not exit could be left running**, if the
+  thread stopping it was interrupted while it waited: the forced kill
+  was skipped. It now kills at once in that case. Also in 0.2.0.
+- **The status could stay on Starting or Thinking** while the model
+  was running fine. A cancelled request put back the status it had
+  found, even when something newer had been reported since. It now
+  puts it back only if nothing has.
+
 ### Internal
 
 - The settings page is in a new `ui` package of thin classes; what it

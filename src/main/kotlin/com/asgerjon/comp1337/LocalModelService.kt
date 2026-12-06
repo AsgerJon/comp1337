@@ -149,6 +149,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     ::show,
     { delay(it) },
     status,
+    { supervisor.stops() },
   ) { System.currentTimeMillis() }
 
   /**
@@ -474,7 +475,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
    * plugin outlives the IDE session or an uninstall.
    */
   override fun dispose() {
-    supervisor.stop()
+    // A hold, not a stop: a request that is still starting a server,
+    // or that comes after this, starts none.
+    supervisor.hold()
     client.close()
     downloads.shutdownNow()
     probes.shutdownNow()

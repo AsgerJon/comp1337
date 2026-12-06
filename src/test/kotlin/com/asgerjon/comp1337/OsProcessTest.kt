@@ -70,6 +70,26 @@ class OsProcessTest {
   }
 
   @Test
+  fun anInterruptedStopKillsAtOnce() {
+    val p = OsProcessLauncher(60_000).start(
+      listOf(
+        "sh",
+        "-c",
+        "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+      ),
+      path,
+      log(),
+    )
+    awaitLog("ready")
+    // The process ignores the polite request, and the minute of grace
+    // is cut short by the interrupt: nobody else would kill it.
+    Thread.currentThread().interrupt()
+    assertFailsWith<InterruptedException> { p.stop() }
+    while (p.isAlive) Thread.sleep(10)
+    assertEquals(137, p.exitCode())
+  }
+
+  @Test
   fun aMissingBinaryIsReported() {
     val e = assertFailsWith<Comp1337Exception> {
       OsProcessLauncher(100).start(

@@ -34,6 +34,9 @@ abstract class CompletionEngineContract {
 
   private val board = StatusBoard()
   private var now = 1_000L
+
+  /** How often the model server was stopped on purpose so far. */
+  private var stops = 0
   private var warmWindow: CaretWindow? = null
   private var warmFailure: Throwable? = null
   private val shown = mutableListOf<String>()
@@ -59,6 +62,7 @@ abstract class CompletionEngineContract {
       sleepFailure?.let { failure -> throw failure }
     },
     board,
+    { stops },
     { now },
   )
 
@@ -213,6 +217,7 @@ abstract class CompletionEngineContract {
       { notices += it },
       {},
       board,
+      { stops },
     ) { now }
     val text = runBlocking {
       engineWithBrokenHistory.suggest(settings {}, true, { window }) { it }
@@ -355,6 +360,56 @@ abstract class CompletionEngineContract {
     assertFailsWith<CancellationException> { suggest() }
     assertTrue(model.calls.isEmpty())
     assertTrue(notices.isEmpty())
+  }
+
+  @Test
+  fun aServerStoppedOnPurposeIsNotAProblem() {
+    model.answer = { throw ServerStopped("llama-server was stopped") }
+    assertEquals("", suggest())
+    assertTrue(notices.isEmpty())
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "starting: Waiting for the first request",
+      ),
+      shown,
+    )
+  }
+
+  @Test
+  fun aRequestThatFailsUnderAStopIsNotAProblem() {
+    model.answer = {
+      stops += 1
+      throw Comp1337Exception("Cannot reach http://127.0.0.1:5000")
+    }
+    assertEquals("", suggest())
+    assertTrue(notices.isEmpty())
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "starting: Waiting for the first request",
+      ),
+      shown,
+    )
+  }
+
+  @Test
+  fun aWarmupStoppedOnPurposeIsNotAProblem() {
+    model.warmupAnswer = { throw ServerStopped("comp1337 is paused") }
+    assertFalse(warmup())
+    assertTrue(notices.isEmpty())
+    assertTrue(shown.isEmpty())
+  }
+
+  @Test
+  fun aWarmupThatFailsUnderAStopIsNotAProblem() {
+    model.warmupAnswer = {
+      stops += 1
+      throw Comp1337Exception("Cannot reach http://127.0.0.1:5000")
+    }
+    assertFalse(warmup())
+    assertTrue(notices.isEmpty())
+    assertTrue(shown.isEmpty())
   }
 
   @Test

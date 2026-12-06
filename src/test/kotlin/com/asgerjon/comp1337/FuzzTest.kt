@@ -487,6 +487,7 @@ class FuzzTest {
       {},
       {},
       StatusBoard(),
+      { 0 },
     ) { 0L }
     each(14) { fuzz, case ->
       val s = wild(fuzz)

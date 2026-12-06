@@ -9,8 +9,10 @@ import kotlinx.coroutines.CancellationException
  * [status] current for the status bar. Cancellation is never swallowed,
  * so stale requests die quietly; a cancelled request puts the status
  * back as it was. While the settings say paused, nothing is asked and
- * nothing is announced: pausing stops the managed server under any
- * request still running, and that failure is not a problem.
+ * nothing is announced. A request that fails because the model server
+ * was stopped on purpose, by a pause or by removing a model, is not a
+ * problem either and ends quietly: it met a [ServerStopped], or the
+ * count of [stops] moved while it ran.
  */
 class CompletionEngine(
   private val model: CompletionModel,
@@ -19,6 +21,7 @@ class CompletionEngine(
   private val notify: (Notice) -> Unit,
   private val sleep: suspend (Long) -> Unit,
   private val status: StatusBoard,
+  private val stops: StopCounter,
   private val ticker: Ticker,
 ) {
   /**
@@ -34,6 +37,7 @@ class CompletionEngine(
     read: suspend (CompletionConfig) -> CaretWindow?,
     scope: suspend (String) -> String,
   ): String {
+    val seen = stops.count()
     try {
       val config = CompletionConfig.from(settings)
       if (!config.enabled) {
@@ -42,14 +46,18 @@ class CompletionEngine(
       }
       if (!direct) sleep(config.debounceMs.toLong())
       val window = read(config) ?: return ""
-      val before = status.current()
-      status.show(StatusKind.THINKING, "Asking ${config.modelName}")
+      val undo =
+        status.showDuring(StatusKind.THINKING, "Asking ${config.modelName}")
       val started = ticker.nowMs()
       val text = try {
         ask(config, window, scope)
       } catch (e: CancellationException) {
-        status.restore(before)
+        undo.run()
         throw e
+      } catch (e: Comp1337Exception) {
+        if (!stopped(e, seen)) throw e
+        undo.run()
+        return ""
       } ?: return ""
       val took = "in ${ticker.nowMs() - started} ms"
       val detail = if (text.isEmpty()) {
@@ -78,6 +86,7 @@ class CompletionEngine(
     settings: Comp1337Settings.State,
     read: suspend (CompletionConfig) -> CaretWindow?,
   ): Boolean {
+    val seen = stops.count()
     try {
       val config = CompletionConfig.from(settings)
       if (!config.enabled) {
@@ -95,7 +104,7 @@ class CompletionEngine(
       status.show(StatusKind.READY, "${config.modelName} is warmed up")
       return true
     } catch (e: Comp1337Exception) {
-      failed(e, settings)
+      if (!stopped(e, seen)) failed(e, settings)
       return false
     }
   }
@@ -137,6 +146,13 @@ class CompletionEngine(
     }
     return Prompt(prefix, suffix, history)
   }
+
+  /**
+   * Whether [e] only says that the server was stopped on purpose: it
+   * is a [ServerStopped], or a stop came since the count was [seen].
+   */
+  private fun stopped(e: Comp1337Exception, seen: Int): Boolean =
+    e is ServerStopped || stops.count() != seen
 
   private fun failed(
     e: Comp1337Exception,

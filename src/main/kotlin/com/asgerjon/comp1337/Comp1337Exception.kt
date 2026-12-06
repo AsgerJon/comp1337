@@ -6,7 +6,7 @@ package com.asgerjon.comp1337
  * [fix] when there is one. Anything else thrown inside the plugin is a
  * bug and goes to the IDE error reporter.
  */
-class Comp1337Exception(
+open class Comp1337Exception(
   val reason: String,
   cause: Throwable?,
   val fix: Fix?,
