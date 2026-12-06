@@ -182,6 +182,13 @@ threads share, and each fix has a test that needs no luck to fail:
   it. Only Pause itself shows Paused now.
 - **In the Try it field, a suggestion could appear where the caret
   had been.** An answer for a place the caret has left is dropped.
+- **A request made during Apply could use settings that were half
+  old and half new**, such as the new backend with the old endpoint,
+  and fail with a notice. Apply wrote the settings one field at a time
+  while requests on other threads read them. The settings page now
+  edits a copy, and Apply publishes it in one step, as Pause and
+  Resume do with theirs: a request reads the settings from before the
+  change or from after it.
 
 ### Internal
 

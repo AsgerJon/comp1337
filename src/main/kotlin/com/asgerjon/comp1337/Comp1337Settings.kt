@@ -8,6 +8,11 @@ import com.intellij.openapi.components.Storage
 /**
  * Raw persisted settings. Nothing reads these fields directly at request
  * time; [CompletionConfig.from] validates them into an immutable snapshot.
+ *
+ * A [State] that has been published is not written to again. Whoever
+ * changes the settings does it through [update], which publishes a
+ * changed copy in one step: a request on another thread reads the
+ * settings from before the change or from after it, never half of each.
  */
 @Service(Service.Level.APP)
 @State(name = "Comp1337Settings", storages = [Storage("comp1337.xml")])
@@ -31,6 +36,39 @@ class Comp1337Settings : PersistentStateComponent<Comp1337Settings.State> {
     var suffixChars: Int = 1000
     var timeoutMs: Int = 1500
     var debounceMs: Int = 100
+
+    /** A copy to change before it is published. */
+    fun copy(): State {
+      val copy = State()
+      copy.enabled = enabled
+      copy.takePage(this)
+      return copy
+    }
+
+    /**
+     * Takes from [from] what the settings page edits: everything but
+     * [enabled], which Pause and Resume change at once and on their
+     * own.
+     */
+    fun takePage(from: State) {
+      mode = from.mode
+      managedModel = from.managedModel
+      useGpu = from.useGpu
+      recordFeedback = from.recordFeedback
+      recordWords = from.recordWords
+      useHistory = from.useHistory
+      historyChars = from.historyChars
+      keepSeconds = from.keepSeconds
+      backend = from.backend
+      endpoint = from.endpoint
+      model = from.model
+      fimTemplate = from.fimTemplate
+      maxTokens = from.maxTokens
+      prefixChars = from.prefixChars
+      suffixChars = from.suffixChars
+      timeoutMs = from.timeoutMs
+      debounceMs = from.debounceMs
+    }
   }
 
   @Volatile
@@ -40,5 +78,13 @@ class Comp1337Settings : PersistentStateComponent<Comp1337Settings.State> {
 
   override fun loadState(state: State) {
     this.state = state
+  }
+
+  /** Publishes the settings with [change] made to them, in one step. */
+  @Synchronized
+  fun update(change: (State) -> Unit) {
+    val next = state.copy()
+    change(next)
+    state = next
   }
 }

@@ -30,12 +30,16 @@ import javax.swing.Timer
  * the page together and applies it.
  *
  * Downloading, removing, pausing and the history buttons act at once;
- * everything else waits for Apply. The API token is not a persisted
- * setting: it is read from and written to the IDE password storage on a
- * pooled thread, since that storage blocks.
+ * everything else is a change to a copy of the settings and waits for
+ * Apply, which publishes the copy. The API token is not a persisted
+ * setting: it is read from the IDE password storage on a pooled thread
+ * and written to it by the service, since that storage blocks.
  */
 class Comp1337Configurable : Configurable {
   private var panel: DialogPanel? = null
+
+  /** What the page edits; see [createComponent]. */
+  private var draft = Comp1337Settings.State()
 
   private val tokenField = JBPasswordField()
 
@@ -50,12 +54,15 @@ class Comp1337Configurable : Configurable {
   override fun getDisplayName(): String = "comp1337"
 
   override fun createComponent(): JComponent {
-    val s = service<Comp1337Settings>().state
+    // The page edits a copy. Apply publishes it in one step, so no
+    // request reads settings that are half old and half new.
+    val s = service<Comp1337Settings>().state.copy()
+    draft = s
     val service = service<LocalModelService>()
     val external =
       JBCheckBox("Use an external server instead of the models above")
     val modelsPart = ModelsSection(service, s) { external.isSelected }
-    val statusPart = StatusSection(service, s)
+    val statusPart = StatusSection(service)
     val historyPart = HistorySection(service, s)
     val created = panel {
       modelsPart.build(this)
@@ -222,6 +229,7 @@ class Comp1337Configurable : Configurable {
       savedToken = changedToken
     }
     current.apply()
+    service<Comp1337Settings>().update { it.takePage(draft) }
     // The token is stored before the model starts with the settings.
     val service = service<LocalModelService>()
     if (changedToken != null) {
@@ -233,6 +241,7 @@ class Comp1337Configurable : Configurable {
   }
 
   override fun reset() {
+    draft.takePage(service<Comp1337Settings>().state)
     panel?.reset()
     refresh()
     savedToken = null

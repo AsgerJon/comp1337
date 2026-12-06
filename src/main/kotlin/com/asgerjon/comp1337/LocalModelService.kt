@@ -268,6 +268,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   private fun settings(): Comp1337Settings.State =
     service<Comp1337Settings>().state
 
+  /** Whether the settings say to use an external server. */
+  fun external(): Boolean = settings().mode == ServerMode.EXTERNAL.id
+
   /** The managed model the settings select, or null if they are off. */
   fun selected(): ManagedModel? =
     ManagedModel.entries.firstOrNull { it.id == settings().managedModel }
@@ -280,14 +283,14 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
    * and the managed llama-server is stopped, which frees its memory.
    */
   fun pause() {
-    settings().enabled = false
+    service<Comp1337Settings>().update { it.enabled = false }
     status.pause(CompletionEngine.PAUSED)
     control.execute { supervisor.hold() }
   }
 
   /** Ends a pause and starts the model again. */
   fun resume() {
-    settings().enabled = true
+    service<Comp1337Settings>().update { it.enabled = true }
     status.resume(StatusKind.STARTING, "Resuming")
     control.execute {
       supervisor.release()
@@ -480,7 +483,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
         NotificationAction.createSimpleExpiring(
           "Use an external server (advanced)"
         ) {
-          settings().mode = ServerMode.EXTERNAL.id
+          service<Comp1337Settings>().update {
+            it.mode = ServerMode.EXTERNAL.id
+          }
           settingsChanged()
           ShowSettingsUtil.getInstance()
             .showSettingsDialog(null, Comp1337Configurable::class.java)

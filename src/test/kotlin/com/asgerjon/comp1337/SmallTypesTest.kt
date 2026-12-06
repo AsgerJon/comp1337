@@ -61,6 +61,75 @@ class SmallTypesTest {
     assertEquals(100, s.debounceMs)
   }
 
+  /** Every field of [state] by name, read the way a copy must match. */
+  private fun fields(state: Comp1337Settings.State): Map<String, Any?> =
+    Comp1337Settings.State::class.java.declaredFields
+      .filter { !it.isSynthetic }
+      .associate {
+        it.isAccessible = true
+        it.name to it.get(state)
+      }
+
+  /** Settings in which no field has its default value. */
+  private fun changed(): Comp1337Settings.State {
+    val state = Comp1337Settings.State()
+    for (field in Comp1337Settings.State::class.java.declaredFields) {
+      if (field.isSynthetic) continue
+      field.isAccessible = true
+      when (val value = field.get(state)) {
+        is Boolean -> field.set(state, !value)
+        is Int -> field.set(state, value + 1)
+        else -> field.set(state, "$value-changed")
+      }
+    }
+    return state
+  }
+
+  @Test
+  fun aCopyOfTheSettingsHasEveryField() {
+    val original = changed()
+    val defaults = fields(Comp1337Settings.State())
+    for ((name, value) in fields(original)) {
+      assertTrue(value != defaults[name], "$name was not changed")
+    }
+    val copy = original.copy()
+    assertNotSame(original, copy)
+    assertEquals(fields(original), fields(copy))
+  }
+
+  @Test
+  fun thePageChangesEverythingButThePause() {
+    val page = changed()
+    val settings = Comp1337Settings.State()
+    settings.takePage(page)
+    assertEquals(
+      fields(page) + ("enabled" to true),
+      fields(settings),
+    )
+    assertFalse(page.enabled)
+  }
+
+  @Test
+  fun anUpdatePublishesAChangedCopyAndLeavesTheOldOneAlone() {
+    val service = Comp1337Settings()
+    val before = service.state
+    service.update {
+      it.enabled = false
+      it.model = "m"
+    }
+    val after = service.state
+    assertNotSame(before, after)
+    assertTrue(before.enabled)
+    assertEquals("qwen2.5-coder-1.5b", before.model)
+    assertFalse(after.enabled)
+    assertEquals("m", after.model)
+    // Everything else comes along unchanged.
+    assertEquals(
+      fields(before) + mapOf("enabled" to false, "model" to "m"),
+      fields(after),
+    )
+  }
+
   @Test
   fun settingsServiceKeepsAndReplacesState() {
     val service = Comp1337Settings()
