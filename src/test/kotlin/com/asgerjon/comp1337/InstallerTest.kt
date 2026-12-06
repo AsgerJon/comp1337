@@ -20,7 +20,10 @@ class InstallerTest {
 
   private val server = FakeModelServer()
   private val installer by lazy {
-    Installer(dir, Downloader(HttpClient.newHttpClient(), 4, 1_000, 5_000))
+    Installer(
+      dir,
+      Downloader(HttpClient.newHttpClient(), 4, 1_000, 60_000) { 0 },
+    )
   }
 
   @AfterTest

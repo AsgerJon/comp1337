@@ -54,13 +54,19 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /** What the status bar widget and the settings page show. */
   val status: StatusBoard = StatusBoard()
 
+  init {
+    // A pause lasts across restarts. Only this and [pause] show it,
+    // never a request: one may have started before a pause was over.
+    if (paused()) status.pause(CompletionEngine.PAUSED)
+  }
+
   // Pause, resume and retry take turns here, off the UI thread: stopping
   // llama-server can take seconds.
   private val control = AppExecutorUtil
     .createBoundedApplicationPoolExecutor("Comp1337 control", 1)
 
-  @Volatile
-  private var installing: ProgressIndicator? = null
+  /** The one download that may run at a time; see [install]. */
+  private val slot = DownloadSlot()
 
   /** Accepted and undone suggestions: the history shown to the model. */
   val feedback: FeedbackLog = FeedbackLog(
@@ -91,12 +97,14 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   private val installer = Installer(
     root,
-    Downloader(downloads, DOWNLOAD_CONNECTIONS, PIECE_BYTES, STALL_MS),
+    Downloader(downloads, DOWNLOAD_CONNECTIONS, PIECE_BYTES, STALL_MS) {
+      System.currentTimeMillis()
+    },
   )
 
   private val supervisor = ServerSupervisor(
     OsProcessLauncher(STOP_GRACE_MS),
-    HttpHealthProbe(probes),
+    HttpHealthProbe(probes, PROBE_TIMEOUT_MS),
     LoopbackPorts,
     SecureKeys,
     System.getenv(),
@@ -147,6 +155,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     ::show,
     { delay(it) },
     status,
+    { supervisor.stops() },
   ) { System.currentTimeMillis() }
 
   /**
@@ -259,6 +268,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   private fun settings(): Comp1337Settings.State =
     service<Comp1337Settings>().state
 
+  /** Whether the settings say to use an external server. */
+  fun external(): Boolean = settings().mode == ServerMode.EXTERNAL.id
+
   /** The managed model the settings select, or null if they are off. */
   fun selected(): ManagedModel? =
     ManagedModel.entries.firstOrNull { it.id == settings().managedModel }
@@ -271,14 +283,14 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
    * and the managed llama-server is stopped, which frees its memory.
    */
   fun pause() {
-    settings().enabled = false
+    service<Comp1337Settings>().update { it.enabled = false }
     status.pause(CompletionEngine.PAUSED)
     control.execute { supervisor.hold() }
   }
 
   /** Ends a pause and starts the model again. */
   fun resume() {
-    settings().enabled = true
+    service<Comp1337Settings>().update { it.enabled = true }
     status.resume(StatusKind.STARTING, "Resuming")
     control.execute {
       supervisor.release()
@@ -297,6 +309,19 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /** Applies changed settings: the model starts with them right away. */
   fun settingsChanged() {
     retry()
+  }
+
+  /**
+   * Like [settingsChanged] when the external server's API token changed
+   * too: [token] is stored first, on the same thread and in that order,
+   * so the model does not start with the old one.
+   */
+  fun settingsChanged(token: String) {
+    control.execute {
+      record { externalToken.set(token) }
+      supervisor.reset()
+      restart()
+    }
   }
 
   private fun restart() {
@@ -388,9 +413,13 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     status.show(StatusKind.NEEDS_DOWNLOAD, why)
   }
 
-  /** Downloads llama-server and [model], with progress and cancel. */
+  /**
+   * Downloads llama-server and [model], with progress and cancel. Only
+   * one download runs at a time: the slot is taken here, before the
+   * task is queued, so a second click cannot start a second one.
+   */
   fun install(model: ManagedModel) {
-    if (runtime.downloading() != null) {
+    if (!slot.take(model)) {
       show(
         Notice(
           "A download is already running. Wait for it, or cancel it " +
@@ -415,14 +444,19 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     install(config.managedModel)
   }
 
-  /** Remembers the running download's [indicator] for [cancelInstall]. */
-  internal fun installing(indicator: ProgressIndicator?) {
-    installing = indicator
+  /** Says that the download that has the slot runs under [indicator]. */
+  internal fun installing(indicator: ProgressIndicator) {
+    slot.cancelWith { indicator.cancel() }
   }
 
-  /** Cancels the running download, if there is one. */
+  /** Says that the download that had the slot is over. */
+  internal fun installed() {
+    slot.free()
+  }
+
+  /** Cancels the download, also one that has not got going yet. */
   fun cancelInstall() {
-    installing?.cancel()
+    slot.cancel()
   }
 
   internal fun show(notice: Notice) {
@@ -449,7 +483,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
         NotificationAction.createSimpleExpiring(
           "Use an external server (advanced)"
         ) {
-          settings().mode = ServerMode.EXTERNAL.id
+          service<Comp1337Settings>().update {
+            it.mode = ServerMode.EXTERNAL.id
+          }
           settingsChanged()
           ShowSettingsUtil.getInstance()
             .showSettingsDialog(null, Comp1337Configurable::class.java)
@@ -472,7 +508,9 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
    * plugin outlives the IDE session or an uninstall.
    */
   override fun dispose() {
-    supervisor.stop()
+    // A hold, not a stop: a request that is still starting a server,
+    // or that comes after this, starts none.
+    supervisor.hold()
     client.close()
     downloads.shutdownNow()
     probes.shutdownNow()
@@ -484,6 +522,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     private const val TIMEOUT_NOTICE_THRESHOLD = 5
     private const val STARTUP_TIMEOUT_MS = 180_000L
     private const val STOP_GRACE_MS = 5_000L
+    private const val PROBE_TIMEOUT_MS = 1_000L
     private const val JUDGE_SLACK_MS = 100L
 
     // Hugging Face's CDN gave 1 to 50 MB/s per connection in one test;

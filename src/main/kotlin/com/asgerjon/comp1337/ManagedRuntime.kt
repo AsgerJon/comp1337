@@ -25,6 +25,9 @@ class ManagedRuntime(
   override fun resolve(config: CompletionConfig): CompletionConfig {
     val build = build()
     val model = models(config.managedModel)
+    // Before the files are looked at: if they are deleted from here
+    // on, the count moves and no server is started from them.
+    val stops = supervisor.stops()
     val install = installer.installed(build, model)
     if (install == null) {
       val pending = ByteSize.text(installer.pendingBytes(build, model))
@@ -40,6 +43,7 @@ class ManagedRuntime(
       install,
       config.useGpu,
       config.managedModel.contextTokens,
+      stops,
     )
     val age = ticker.nowMs() - access.readyAtMs
     val timeout = if (age < GRACE_MS) {
@@ -127,8 +131,9 @@ class ManagedRuntime(
    */
   fun remove(model: ManagedModel): Long {
     val artifact = models(model)
-    supervisor.stopIfServing(installer.modelFile(artifact))
-    return installer.deleteModel(artifact)
+    return supervisor.whileNotServing(installer.modelFile(artifact)) {
+      installer.deleteModel(artifact)
+    }
   }
 
   /** Bytes the downloaded server builds and models take. */
@@ -138,10 +143,8 @@ class ManagedRuntime(
    * Stops the server and deletes every downloaded file, returning the
    * bytes freed. The next request offers the download again.
    */
-  fun deleteDownloads(): Long {
-    supervisor.stop()
-    return installer.deleteAll()
-  }
+  fun deleteDownloads(): Long =
+    supervisor.whileStopped { installer.deleteAll() }
 
   private fun build(): ServerBuild = builds(Platform.detect(osName, osArch))
 

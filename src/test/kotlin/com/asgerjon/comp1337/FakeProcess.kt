@@ -4,7 +4,15 @@ package com.asgerjon.comp1337
 class FakeProcess(var alive: Boolean, var code: Int) : ServerProcess {
   var stops: Int = 0
 
-  override val isAlive: Boolean get() = alive
+  /** Runs each time somebody looks whether the process is alive. */
+  var onAlive: () -> Unit = {}
+
+  override val isAlive: Boolean
+    get() {
+      val was = alive
+      onAlive()
+      return was
+    }
 
   override fun exitCode(): Int = code
 

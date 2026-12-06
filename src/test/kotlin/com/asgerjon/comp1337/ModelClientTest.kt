@@ -1,6 +1,7 @@
 package com.asgerjon.comp1337
 
 import com.google.gson.JsonParser
+import org.junit.jupiter.api.Timeout
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -13,9 +14,17 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/**
+ * No test here depends on how fast the machine is. A server that is to
+ * be too slow does not answer until the test lets it; every other
+ * answer has a minute, which never runs out. A test that waited for
+ * something that never comes would not end, so the time limit turns
+ * that into a failure.
+ */
+@Timeout(120)
 class ModelClientTest {
   private val server = FakeModelServer()
-  private val client = ModelClient(2_000)
+  private val client = ModelClient(PATIENT_MS)
   private val ps = Prompt("P", "S", listOf())
   private val warm = Prompt("def warmup(", "):\n  pass\n", listOf())
 
@@ -26,14 +35,12 @@ class ModelClientTest {
 
   private fun openai(block: Comp1337Settings.State.() -> Unit) = config {
     endpoint = server.endpoint
+    timeoutMs = PATIENT_MS
     block()
   }
 
   private fun prompt(body: String): String =
     JsonParser.parseString(body).asJsonObject.get("prompt").asString
-
-  private fun millisSince(startNanos: Long): Long =
-    (System.nanoTime() - startNanos) / 1_000_000
 
   @Test
   fun openaiRoundTrip() {
@@ -137,37 +144,36 @@ class ModelClientTest {
 
   @Test
   fun slowServerTimesOutToNull() {
-    server.delayMs = 1_500
-    val started = System.nanoTime()
+    // No answer comes before the test is over, so only the time limit
+    // can end the request.
+    server.hold = true
     assertNull(client.complete(ps, openai { timeoutMs = 100 }))
-    val elapsed = millisSince(started)
-    assertTrue(elapsed < 1_000, "took $elapsed ms")
   }
 
   @Test
   fun interruptAbandonsTheRequestPromptly() {
-    server.delayMs = 3_000
+    // No answer comes before the test is over, and the time limit is
+    // a minute, so only the interrupt can end the request.
+    server.hold = true
     val outcome = AtomicReference<Throwable?>()
     val worker = thread {
       try {
-        client.complete(ps, openai { timeoutMs = 10_000 })
+        client.complete(ps, openai {})
       } catch (t: Throwable) {
         outcome.set(t)
       }
     }
     while (server.requests.isEmpty()) Thread.sleep(5)
-    val started = System.nanoTime()
     worker.interrupt()
-    worker.join(2_000)
-    val elapsed = millisSince(started)
-    assertFalse(worker.isAlive)
+    worker.join()
     assertIs<InterruptedException>(outcome.get())
-    assertTrue(elapsed < 1_000, "took $elapsed ms")
   }
 
   @Test
   fun warmupRunsOnceWithItsOwnTimeout() {
     server.reply = """{"choices":[{"text":"x"}]}"""
+    // The answer comes later than the 100 ms of the settings, which
+    // the warmup must not go by, and long before its own minute.
     server.delayMs = 300
     val c = openai { timeoutMs = 100 }
     assertTrue(client.warmupOnce(warm, c))
@@ -194,7 +200,7 @@ class ModelClientTest {
   @Test
   fun warmupTimeoutIsAFailureAndIsNotRetried() {
     val impatient = ModelClient(100)
-    server.delayMs = 1_000
+    server.hold = true
     val c = openai {}
     val e = assertFailsWith<Comp1337Exception> {
       impatient.warmupOnce(warm, c)
@@ -204,7 +210,9 @@ class ModelClientTest {
       e.reason,
     )
     assertFalse(impatient.warmupOnce(warm, c))
-    assertEquals(1, server.requests.size)
+    // Not asked again. Whether the first request had reached the
+    // server when its time ran out is not for this test to say.
+    assertTrue(server.requests.size <= 1, "${server.requests.size}")
   }
 
   @Test
@@ -242,5 +250,10 @@ class ModelClientTest {
       forbidden.reason.endsWith(": Invalid API Key"),
       forbidden.reason,
     )
+  }
+
+  private companion object {
+    /** A time limit that never runs out on a server on this machine. */
+    const val PATIENT_MS = 60_000
   }
 }

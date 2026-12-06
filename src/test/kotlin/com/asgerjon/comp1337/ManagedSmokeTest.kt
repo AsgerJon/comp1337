@@ -31,11 +31,11 @@ class ManagedSmokeTest {
         8,
         16L shl 20,
         15_000,
-      ),
+      ) { System.currentTimeMillis() },
     )
     val supervisor = ServerSupervisor(
       OsProcessLauncher(5_000),
-      HttpHealthProbe(HttpClient.newHttpClient()),
+      HttpHealthProbe(HttpClient.newHttpClient(), 1_000),
       LoopbackPorts,
       SecureKeys,
       System.getenv(),

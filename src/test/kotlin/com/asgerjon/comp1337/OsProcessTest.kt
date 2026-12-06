@@ -24,20 +24,21 @@ class OsProcessTest {
 
   private val path = mapOf("PATH" to System.getenv("PATH"))
 
+  /** Waits until the log shows [words], however long that takes. */
   private fun awaitLog(vararg words: String) {
-    val deadline = System.nanoTime() + 5_000_000_000
-    while (System.nanoTime() < deadline) {
+    while (true) {
       val text = if (Files.exists(log())) Files.readString(log()) else ""
       if (words.all { text.contains(it) }) return
       Thread.sleep(10)
     }
-    error("log never showed ${words.toList()}")
   }
 
   @Test
   fun aPoliteProcessStopsOnRequestAndLogsBothStreams() {
-    val p = OsProcessLauncher(5_000).start(
-      listOf("sh", "-c", "echo out; echo err 1>&2; exec sleep 30"),
+    // A minute of grace: a process that stops when asked never
+    // comes near it, however slow the machine.
+    val p = OsProcessLauncher(60_000).start(
+      listOf("sh", "-c", "echo out; echo err 1>&2; exec sleep 300"),
       path,
       log(),
     )
@@ -66,6 +67,26 @@ class OsProcessTest {
     assertFalse(p.isAlive)
     assertEquals(137, p.exitCode())
     assertTrue(elapsedMs >= 200, "killed after $elapsedMs ms")
+  }
+
+  @Test
+  fun anInterruptedStopKillsAtOnce() {
+    val p = OsProcessLauncher(60_000).start(
+      listOf(
+        "sh",
+        "-c",
+        "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+      ),
+      path,
+      log(),
+    )
+    awaitLog("ready")
+    // The process ignores the polite request, and the minute of grace
+    // is cut short by the interrupt: nobody else would kill it.
+    Thread.currentThread().interrupt()
+    assertFailsWith<InterruptedException> { p.stop() }
+    while (p.isAlive) Thread.sleep(10)
+    assertEquals(137, p.exitCode())
   }
 
   @Test

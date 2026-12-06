@@ -145,6 +145,59 @@ The README describes all of it under
 - Clicking **Apply** while llama-server was still loading a model
   froze the settings dialog until loading had finished or failed.
 
+Race conditions, where the outcome depended on which of two threads
+got there first. They were found by a review of everything that two
+threads share, and each fix has a test that needs no luck to fail:
+
+- **llama-server could outlive the IDE, or run from deleted files.**
+  If the IDE was closed, or a model removed, at the moment a server
+  was being started, the stop found nothing to stop yet and the server
+  came up anyway. Every stop is now counted; a start that finds the
+  count changed stops its own server, and no server is started from
+  files while they are being deleted. This was in 0.2.0 as well.
+- **Pause and Resume while the model was loading could end in
+  "Problem: llama-server exited with code 143".** The request that was
+  waiting for the model took the stopped server for a failed start and
+  remembered it. A server that was stopped on purpose is no longer a
+  failed start, and a request that runs into a pause or a removal ends
+  quietly, with no notice.
+- **A llama-server that would not exit could be left running**, if the
+  thread stopping it was interrupted while it waited: the forced kill
+  was skipped. It now kills at once in that case. Also in 0.2.0.
+- **The status could stay on Starting or Thinking** while the model
+  was running fine. A cancelled request put back the status it had
+  found, even when something newer had been reported since. It now
+  puts it back only if nothing has.
+- **Two quick clicks on Download could start two downloads**, the
+  second one by itself when the first was done, and **Cancel** could
+  then stop the wrong one. Which download may run is decided at the
+  click now, not when its task gets going, and Cancel always reaches
+  the one that was decided on, even before it has started.
+- **A new API token could be used too late.** Apply saved the token on
+  one thread and restarted the model on another, so the first request
+  could still carry the old token and come back as "HTTP 401". The
+  token is saved first now, in the same queue as the restart.
+- **Resume could leave the status on Paused** while completions ran,
+  if a request that had started during the pause reported in after
+  it. Only Pause itself shows Paused now.
+- **In the Try it field, a suggestion could appear where the caret
+  had been.** An answer for a place the caret has left is dropped.
+- **A request made during Apply could use settings that were half
+  old and half new**, such as the new backend with the old endpoint,
+  and fail with a notice. Apply wrote the settings one field at a time
+  while requests on other threads read them. The settings page now
+  edits a copy, and Apply publishes it in one step, as Pause and
+  Resume do with theirs: a request reads the settings from before the
+  change or from after it.
+- **With two requests under way at once, the status bar could show
+  the model as idle while the newer one was still asking**, or not,
+  depending on which of them was over first. A cancelled request put
+  back the status from before both, and a late answer to the older one
+  took the place of the newer one's Thinking. The status now tells
+  requests apart: it shows the newest one that is still under way, and
+  what a request reports when it is over is shown once no newer one
+  is. Whichever is over first, the status is the same.
+
 ### Internal
 
 - The settings page is in a new `ui` package of thin classes; what it
@@ -158,6 +211,19 @@ The README describes all of it under
   not released yet. Before, such a build called itself by the last
   release. Builds from the release buttons already carried their
   `-dev0` or `-rc0`.
+- **No test depends on the speed of the machine.** A test of the
+  download failed one release run on a busy machine although the code
+  was right: it took for granted that two requests had been sent
+  before a third came back. Every test that worked by a margin of
+  time, such as a server that stalls for seconds against a client that
+  gives up after some hundred milliseconds, is rewritten. What is to
+  hang, hangs until the test lets it go; what must happen in an order
+  is made to; and the time by which a piece of a download counts as
+  stalled is a clock that the tests move themselves. For that, the
+  download measures the wait for an answer by the same clock as the
+  wait for bytes, where it used to leave the first to the HTTP
+  client's timer. The tests were then run repeatedly on one core
+  shared with eight busy loops.
 - **Fuzz tests.** Sixteen tests throw 2,000 stupid inputs each, and
   1.5 million in a long run, at everything a user, a file or a model
   server can reach: settings, endpoints, tokens, server replies,

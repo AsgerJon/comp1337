@@ -4,14 +4,24 @@ import java.io.Closeable
 import java.io.IOException
 
 /**
- * A range request in flight: the [body] being read, and when it last
- * delivered bytes, by [clock]. Closing it from another thread makes the
- * reader's next read fail, which is how a stalled or cancelled piece is
- * abandoned.
+ * A range request in flight: what to close to give it up ([body], which
+ * is the wait for the answer or the answer being read), and when it
+ * last delivered anything, by [clock], counted from [sinceMs]. Closing
+ * it from another thread makes the worker's wait or next read fail,
+ * which is how a stalled piece is abandoned.
  */
-class OpenRange(private val body: Closeable, private val clock: Ticker) {
+class OpenRange(
+  private val body: Closeable,
+  private val clock: Ticker,
+  sinceMs: Long,
+) {
   @Volatile
-  private var lastMs: Long = clock.nowMs()
+  private var lastMs: Long = sinceMs
+
+  /** Whether [close] was called: the request was given up on. */
+  @Volatile
+  var abandoned: Boolean = false
+    private set
 
   /** Records that bytes just arrived. */
   fun touch() {
@@ -27,6 +37,7 @@ class OpenRange(private val body: Closeable, private val clock: Ticker) {
    * being cut off on purpose, and nothing waits on the close itself.
    */
   fun close() {
+    abandoned = true
     try {
       body.close()
     } catch (_: IOException) {

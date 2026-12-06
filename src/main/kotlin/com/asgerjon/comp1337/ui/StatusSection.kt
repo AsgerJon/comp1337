@@ -2,7 +2,6 @@ package com.asgerjon.comp1337.ui
 
 import com.asgerjon.comp1337.ByteSize
 import com.asgerjon.comp1337.Comp1337Exception
-import com.asgerjon.comp1337.Comp1337Settings
 import com.asgerjon.comp1337.LocalModelService
 import com.asgerjon.comp1337.PauseNote
 import com.asgerjon.comp1337.ServerMode
@@ -34,7 +33,6 @@ import javax.swing.JLabel
  */
 class StatusSection(
   private val service: LocalModelService,
-  private val settings: Comp1337Settings.State,
 ) {
   private val field = TryField(service)
   private val spinner = AnimatedIcon.Default()
@@ -123,7 +121,7 @@ class StatusSection(
     if (status.kind != StatusKind.PAUSED || model == null) {
       return status.detail
     }
-    val mode = if (settings.mode == ServerMode.EXTERNAL.id) {
+    val mode = if (service.external()) {
       ServerMode.EXTERNAL
     } else {
       ServerMode.MANAGED

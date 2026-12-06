@@ -7,13 +7,20 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 
 /**
  * A loopback HTTP server that records requests and replies on cue. A
  * plain 200 route also answers range requests ("Range: bytes=a-b") with
  * 206 and that slice, misbehaving as [faults] say.
+ *
+ * It keeps no time of its own. A request that is to hang hangs until
+ * the test calls [release], and one that is to come in parts sends a
+ * part for each [step], so what a test sees depends on what it did and
+ * not on how fast the machine is. The one exception is [delayMs].
  */
 class FakeModelServer : AutoCloseable {
   /** One recorded request. */
@@ -42,14 +49,14 @@ class FakeModelServer : AutoCloseable {
     /** Sends half the slice, then closes the connection. */
     CUT,
 
-    /** Waits [stallMs] before sending any headers. */
+    /** Sends no headers before [release]. */
     STALL_HEADERS,
 
-    /** Sends half the slice, waits [stallMs], then the rest. */
+    /** Sends half the slice, and the rest only after [release]. */
     STALL_BODY,
 
-    /** Sends the slice in four parts, [slowMs] apart. */
-    SLOW,
+    /** Sends a quarter of the slice, and one more for every [step]. */
+    STEPPED,
 
     /** Sends one byte more than asked for. */
     EXTRA,
@@ -63,6 +70,13 @@ class FakeModelServer : AutoCloseable {
     /** Answers 404. */
     MISSING,
 
+    /**
+     * Answers 404, but not before every other queued fault has been
+     * met: the requests those are for are under way by then, however
+     * slowly the client's threads get going.
+     */
+    LATE_MISSING,
+
     /** Ignores the range and sends the whole file with 200. */
     WHOLE,
 
@@ -72,9 +86,19 @@ class FakeModelServer : AutoCloseable {
 
   @Volatile var status: Int = 200
   @Volatile var reply: String = "{}"
+
+  /**
+   * How long every answer is held back. Only for a test that needs an
+   * answer to come later than some limit of the client; an answer that
+   * is never to come is a matter for [hold].
+   */
   @Volatile var delayMs: Long = 0
-  @Volatile var stallMs: Long = 0
-  @Volatile var slowMs: Long = 0
+
+  /** Whether every request hangs, once recorded, until [release]. */
+  @Volatile var hold: Boolean = false
+
+  private val released = CountDownLatch(1)
+  private val steps = Semaphore(0)
 
   val requests: MutableList<Seen> = CopyOnWriteArrayList()
 
@@ -135,6 +159,7 @@ class FakeModelServer : AutoCloseable {
         body,
       )
       Thread.sleep(delayMs)
+      if (hold) released.await()
       val to = redirects[path]
       if (to != null) {
         val sig = synchronized(this) { ++signatures }
@@ -158,6 +183,16 @@ class FakeModelServer : AutoCloseable {
       it.sendResponseHeaders(r.status, if (length == 0L) -1 else length)
       it.responseBody.write(r.body)
     }
+  }
+
+  /** Lets every request go on that hangs, now and from now on. */
+  fun release() {
+    released.countDown()
+  }
+
+  /** Lets one [Fault.STEPPED] answer send its next quarter. */
+  fun step() {
+    steps.release()
   }
 
   /** Queues [faults] for range requests of [path] starting at [start]. */
@@ -190,13 +225,17 @@ class FakeModelServer : AutoCloseable {
       when (fault) {
         Fault.UNAVAILABLE -> x.sendResponseHeaders(503, -1)
         Fault.MISSING -> x.sendResponseHeaders(404, -1)
+        Fault.LATE_MISSING -> {
+          awaitOtherFaults()
+          x.sendResponseHeaders(404, -1)
+        }
         Fault.FORBIDDEN -> x.sendResponseHeaders(403, -1)
         Fault.WHOLE -> {
           x.sendResponseHeaders(200, whole.size.toLong())
           x.responseBody.write(whole)
         }
         Fault.STALL_HEADERS -> {
-          Thread.sleep(stallMs)
+          released.await()
           send(x, a, b, whole.size, slice)
         }
         Fault.CUT -> {
@@ -207,17 +246,17 @@ class FakeModelServer : AutoCloseable {
           sendHeaders(x, a, b, whole.size, slice.size)
           x.responseBody.write(slice, 0, slice.size / 2)
           x.responseBody.flush()
-          Thread.sleep(stallMs)
+          released.await()
           x.responseBody.write(slice, slice.size / 2, slice.size / 2)
         }
-        Fault.SLOW -> {
+        Fault.STEPPED -> {
           sendHeaders(x, a, b, whole.size, slice.size)
           val part = slice.size / 4
           for (i in 0 until 4) {
+            if (i > 0) steps.acquire()
             val len = if (i == 3) slice.size - 3 * part else part
             x.responseBody.write(slice, i * part, len)
             x.responseBody.flush()
-            if (i < 3) Thread.sleep(slowMs)
           }
         }
         Fault.EXTRA -> send(x, a, b, whole.size, slice + byteArrayOf(0))
@@ -230,6 +269,15 @@ class FakeModelServer : AutoCloseable {
       }
     } catch (_: IOException) {
       // The client gave up on this request, as the tests intend.
+    }
+  }
+
+  /** Waits until no queued fault is left, however long that takes. */
+  private fun awaitOtherFaults() {
+    while (true) {
+      val met = synchronized(faults) { faults.values.all { it.isEmpty() } }
+      if (met) return
+      Thread.sleep(5)
     }
   }
 
@@ -268,6 +316,9 @@ class FakeModelServer : AutoCloseable {
   }
 
   override fun close() {
+    // Whatever still hangs goes on and finds its connection closed.
+    release()
+    steps.release(LEFT_OVER_STEPS)
     server.stop(0)
     pool.shutdownNow()
   }
@@ -275,5 +326,8 @@ class FakeModelServer : AutoCloseable {
   companion object {
     /** The range a download asks for first, to find the file. */
     const val LOOKUP: String = "bytes=0-0"
+
+    /** More steps than any answer still waits for at the end. */
+    private const val LEFT_OVER_STEPS = 100
   }
 }

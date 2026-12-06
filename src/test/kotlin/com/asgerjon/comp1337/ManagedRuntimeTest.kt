@@ -81,7 +81,7 @@ class ManagedRuntimeTest {
     }
     val installer = Installer(
       dir,
-      Downloader(HttpClient.newHttpClient(), 4, 1_000, 5_000),
+      Downloader(HttpClient.newHttpClient(), 4, 1_000, 60_000) { 0 },
     )
     val supervisor = ServerSupervisor(
       { argv, _, _ ->

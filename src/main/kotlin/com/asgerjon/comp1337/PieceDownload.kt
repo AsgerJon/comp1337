@@ -1,6 +1,7 @@
 package com.asgerjon.comp1337
 
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.net.URI
 import java.net.http.HttpClient
@@ -19,16 +20,18 @@ import java.util.concurrent.atomic.AtomicReference
  * by range requests over up to [connections] connections at once. Each
  * worker takes the next piece when it finishes one, so a slow connection
  * only holds up its own piece. A piece is tried up to [ATTEMPTS] times:
- * a broken or short connection, a server error (5xx), no response
- * headers within [stallMs], or no bytes for [stallMs] while reading all
- * count as a failed try. Any other status than 206 Partial Content fails
- * the download at once, since asking again will not change it.
+ * a broken or short connection, a request that fails, a server error
+ * (5xx), no response headers for [stallMs], or no bytes for [stallMs]
+ * while reading all count as a failed try. Any other status than 206
+ * Partial Content fails the download at once, since asking again will
+ * not change it. Both waits are measured by [clock]. Only the lookup
+ * before the pieces leaves its wait to the HTTP client.
  *
  * The calling thread reports progress, abandons stalled connections, and
  * on any failure or cancellation interrupts the workers and waits for
  * them before it returns, so no thread outlives the download. The
  * interrupt ends a worker's wait wherever it is: for response headers
- * or for the next bytes.
+ * or for the next bytes. An interrupted worker sends nothing more.
  *
  * Where [Artifact.url] redirects (Hugging Face to its CDN, GitHub to its
  * storage), the redirect is followed once, before the pieces, and every
@@ -44,8 +47,8 @@ class PieceDownload(
   private val connections: Int,
   private val pieceBytes: Long,
   private val stallMs: Long,
+  private val clock: Ticker,
 ) {
-  private val clock = Ticker { System.currentTimeMillis() }
   private val original = URI.create(artifact.url)
   private val name = artifact.fileName
   private val pieces =
@@ -161,11 +164,9 @@ class PieceDownload(
     val uri = target.get()
     val request = HttpRequest.newBuilder(uri)
       .header("Range", "bytes=$start-${end - 1}")
-      .timeout(Duration.ofMillis(stallMs))
       .build()
     try {
-      val response =
-        http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+      val response = answer(id, request)
       response.body().use { input ->
         val status = response.statusCode()
         if (status / 100 == 5) throw IOException("HTTP $status")
@@ -176,7 +177,7 @@ class PieceDownload(
         if (status != 206) {
           throw Comp1337Exception("Download of $name failed: HTTP $status")
         }
-        val range = OpenRange(input, clock)
+        val range = OpenRange(input, clock, clock.nowMs())
         open[id] = range
         val wanted = end - start
         RandomAccessFile(to.toFile(), "rw").use { file ->
@@ -189,8 +190,10 @@ class PieceDownload(
             }
             file.write(buffer, 0, n)
             written += n
-            done.addAndGet(n.toLong())
+            // Touched before counted: bytes that show in the count
+            // have always been taken off the stall clock already.
             range.touch()
+            done.addAndGet(n.toLong())
             n = input.read(buffer)
           }
         }
@@ -202,6 +205,37 @@ class PieceDownload(
     } catch (e: IOException) {
       done.addAndGet(-written)
       return e
+    }
+  }
+
+  /**
+   * Sends [request] and waits for the response headers. The wait is an
+   * open range like the reading of a body: it counts from before the
+   * request is sent, and [abandonStalled] cancels it after [stallMs],
+   * which fails this try, as a request that fails does. A worker that
+   * was interrupted sends nothing; one interrupted while it waits
+   * cancels its request.
+   */
+  private fun answer(
+    id: Int,
+    request: HttpRequest,
+  ): HttpResponse<InputStream> {
+    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+    val since = clock.nowMs()
+    val pending =
+      http.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
+    val wait = OpenRange({ pending.cancel(true) }, clock, since)
+    open[id] = wait
+    try {
+      return pending.get()
+    } catch (e: InterruptedException) {
+      pending.cancel(true)
+      throw e
+    } catch (e: Exception) {
+      if (wait.abandoned) {
+        throw IOException("no response headers for $stallMs ms")
+      }
+      throw IOException("request failed: ${e.message}", e)
     }
   }
 
@@ -220,7 +254,7 @@ class PieceDownload(
   /**
    * Ends the download for every worker. The interrupt breaks off
    * whatever a worker is waiting for, and an interrupted worker cannot
-   * start another request: its next one fails before it is sent, which
+   * start another request: [answer] refuses before it sends, which
    * [work] takes as the end.
    */
   private fun stop(workers: List<Thread>) {

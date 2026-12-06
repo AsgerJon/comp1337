@@ -34,6 +34,9 @@ abstract class CompletionEngineContract {
 
   private val board = StatusBoard()
   private var now = 1_000L
+
+  /** How often the model server was stopped on purpose so far. */
+  private var stops = 0
   private var warmWindow: CaretWindow? = null
   private var warmFailure: Throwable? = null
   private val shown = mutableListOf<String>()
@@ -59,6 +62,7 @@ abstract class CompletionEngineContract {
       sleepFailure?.let { failure -> throw failure }
     },
     board,
+    { stops },
     { now },
   )
 
@@ -95,50 +99,16 @@ abstract class CompletionEngineContract {
 
   private fun messages(): List<String> = notices.map { it.message }
 
-  private val disabled =
-    "paused: Resume it in Settings | Tools | comp1337"
-
   @Test
-  fun disabledDoesNothing() {
+  fun disabledDoesNothingAndSaysNothing() {
     assertEquals("", suggest { enabled = false })
-    assertEquals(listOf(disabled), shown)
+    assertFalse(warmup { enabled = false })
+    assertTrue(shown.isEmpty())
     assertTrue(sleeps.isEmpty())
     assertTrue(reads.isEmpty())
     assertTrue(model.calls.isEmpty())
+    assertTrue(model.warmups.isEmpty())
     assertTrue(notices.isEmpty())
-  }
-
-  @Test
-  fun aFailureAfterPausingIsNotAProblem() {
-    val paused = settings {}
-    model.answer = {
-      paused.enabled = false
-      throw Comp1337Exception("the server was stopped")
-    }
-    val text = runBlocking {
-      engine.suggest(paused, true, { window }) { it }
-    }
-    assertEquals("", text)
-    assertTrue(notices.isEmpty())
-    assertEquals(
-      listOf("thinking: Asking qwen2.5-coder-1.5b", disabled),
-      shown,
-    )
-    model.answer = { "x" }
-    assertEquals("x", suggest())
-    assertEquals(disabled, shown.last())
-  }
-
-  @Test
-  fun aWarmupFailureAfterPausingIsNotAProblem() {
-    val paused = settings {}
-    model.warmupAnswer = {
-      paused.enabled = false
-      throw Comp1337Exception("the server was stopped")
-    }
-    assertFalse(runBlocking { engine.warmup(paused) { null } })
-    assertTrue(notices.isEmpty())
-    assertEquals(listOf(disabled), shown)
   }
 
   @Test
@@ -213,6 +183,7 @@ abstract class CompletionEngineContract {
       { notices += it },
       {},
       board,
+      { stops },
     ) { now }
     val text = runBlocking {
       engineWithBrokenHistory.suggest(settings {}, true, { window }) { it }
@@ -358,10 +329,145 @@ abstract class CompletionEngineContract {
   }
 
   @Test
+  fun aServerStoppedOnPurposeIsNotAProblem() {
+    model.answer = { throw ServerStopped("llama-server was stopped") }
+    assertEquals("", suggest())
+    assertTrue(notices.isEmpty())
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "starting: Waiting for the first request",
+      ),
+      shown,
+    )
+  }
+
+  @Test
+  fun aRequestThatFailsUnderAStopIsNotAProblem() {
+    model.answer = {
+      stops += 1
+      throw Comp1337Exception("Cannot reach http://127.0.0.1:5000")
+    }
+    assertEquals("", suggest())
+    assertTrue(notices.isEmpty())
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "starting: Waiting for the first request",
+      ),
+      shown,
+    )
+  }
+
+  @Test
+  fun aWarmupStoppedOnPurposeIsNotAProblem() {
+    model.warmupAnswer = { throw ServerStopped("comp1337 is paused") }
+    assertFalse(warmup())
+    assertTrue(notices.isEmpty())
+    assertTrue(shown.isEmpty())
+  }
+
+  @Test
+  fun aWarmupThatFailsUnderAStopIsNotAProblem() {
+    model.warmupAnswer = {
+      stops += 1
+      throw Comp1337Exception("Cannot reach http://127.0.0.1:5000")
+    }
+    assertFalse(warmup())
+    assertTrue(notices.isEmpty())
+    assertTrue(shown.isEmpty())
+  }
+
+  @Test
   fun cancellationDuringTheModelCallIsNeverSwallowed() {
     model.answer = { throw CancellationException("stale") }
     assertFailsWith<CancellationException> { suggest() }
     assertTrue(notices.isEmpty())
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "starting: Waiting for the first request",
+      ),
+      shown,
+    )
+  }
+
+  /**
+   * Makes the model's next answer [answer], given while a newer
+   * request has put itself on the board. Returns what ends the newer.
+   */
+  private fun aNewerRequestAsksBefore(
+    answer: () -> String?,
+  ): () -> Unit {
+    var newer: Showing? = null
+    model.answer = {
+      newer = board.showDuring(StatusKind.THINKING, "Asking again")
+      answer()
+    }
+    return { checkNotNull(newer).drop() }
+  }
+
+  @Test
+  fun anAnswerDoesNotHideANewerRequestThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore { "x" }
+    assertEquals("x", suggest())
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals(
+      "ready: Last suggestion: 1 characters in 0 ms from " +
+        "qwen2.5-coder-1.5b",
+      shown.last(),
+    )
+  }
+
+  @Test
+  fun aTimeoutDoesNotHideANewerRequestThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore { null }
+    assertEquals("", suggest { timeoutMs = 700 })
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("slow: No answer within 700 ms", shown.last())
+  }
+
+  @Test
+  fun aFailureDoesNotHideANewerRequestThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore {
+      throw Comp1337Exception("boom")
+    }
+    assertEquals("", suggest())
+    assertEquals(listOf("boom"), messages())
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("error: boom", shown.last())
+  }
+
+  @Test
+  fun aCancelledRequestDoesNotHideANewerOneThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore {
+      throw CancellationException("stale")
+    }
+    assertFailsWith<CancellationException> { suggest() }
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("starting: Waiting for the first request", shown.last())
+  }
+
+  @Test
+  fun aStoppedRequestDoesNotHideANewerOneThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore {
+      throw ServerStopped("llama-server was stopped")
+    }
+    assertEquals("", suggest())
+    assertTrue(notices.isEmpty())
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("starting: Waiting for the first request", shown.last())
+  }
+
+  @Test
+  fun anUnexpectedFailureTakesTheRequestOffTheBoard() {
+    model.answer = { throw IllegalStateException("bug") }
+    assertFailsWith<IllegalStateException> { suggest() }
     assertEquals(
       listOf(
         "thinking: Asking qwen2.5-coder-1.5b",
@@ -379,14 +485,6 @@ abstract class CompletionEngineContract {
       "ready: Last request: nothing to suggest here (in 0 ms)",
       shown.last(),
     )
-  }
-
-  @Test
-  fun warmupSkippedWhenDisabled() {
-    assertFalse(warmup { enabled = false })
-    assertEquals(listOf(disabled), shown)
-    assertTrue(model.warmups.isEmpty())
-    assertTrue(notices.isEmpty())
   }
 
   @Test

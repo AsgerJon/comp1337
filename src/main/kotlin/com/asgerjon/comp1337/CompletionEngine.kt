@@ -1,16 +1,19 @@
 package com.asgerjon.comp1337
 
-import kotlinx.coroutines.CancellationException
-
 /**
  * The whole completion flow minus the IDE: validate settings, debounce,
  * read the caret window, ask the model, prune and clean the answer,
  * route every user-fixable failure to [notify] via [health], and keep
  * [status] current for the status bar. Cancellation is never swallowed,
- * so stale requests die quietly; a cancelled request puts the status
- * back as it was. While the settings say paused, nothing is asked and
- * nothing is announced: pausing stops the managed server under any
- * request still running, and that failure is not a problem.
+ * so stale requests die quietly; a cancelled request takes its status
+ * off the board again. A request tells the board when it is over and
+ * how, so that it never hides a newer request that is still asking.
+ * While the settings say paused, nothing is asked and nothing is said:
+ * the pause itself is shown by whoever paused, never by a request,
+ * which may have started before the pause was over. A request that
+ * fails because the model server was stopped on purpose, by a pause or
+ * by removing a model, is not a problem either and ends quietly: it
+ * met a [ServerStopped], or the count of [stops] moved while it ran.
  */
 class CompletionEngine(
   private val model: CompletionModel,
@@ -19,6 +22,7 @@ class CompletionEngine(
   private val notify: (Notice) -> Unit,
   private val sleep: suspend (Long) -> Unit,
   private val status: StatusBoard,
+  private val stops: StopCounter,
   private val ticker: Ticker,
 ) {
   /**
@@ -34,21 +38,27 @@ class CompletionEngine(
     read: suspend (CompletionConfig) -> CaretWindow?,
     scope: suspend (String) -> String,
   ): String {
+    val seen = stops.count()
     try {
       val config = CompletionConfig.from(settings)
-      if (!config.enabled) {
-        status.pause(PAUSED)
-        return ""
-      }
+      if (!config.enabled) return ""
       if (!direct) sleep(config.debounceMs.toLong())
       val window = read(config) ?: return ""
-      val before = status.current()
-      status.show(StatusKind.THINKING, "Asking ${config.modelName}")
+      val shown =
+        status.showDuring(StatusKind.THINKING, "Asking ${config.modelName}")
       val started = ticker.nowMs()
       val text = try {
-        ask(config, window, scope)
-      } catch (e: CancellationException) {
-        status.restore(before)
+        ask(config, window, scope, shown)
+      } catch (e: Comp1337Exception) {
+        if (stopped(e, seen)) {
+          shown.drop()
+        } else {
+          shown.end(noted(e), e.reason)
+        }
+        return ""
+      } catch (e: Exception) {
+        // Cancelled, as a rule: the request is over and reports nothing.
+        shown.drop()
         throw e
       } ?: return ""
       val took = "in ${ticker.nowMs() - started} ms"
@@ -58,10 +68,10 @@ class CompletionEngine(
         "Last suggestion: ${text.length} characters $took from " +
           config.modelName
       }
-      status.show(StatusKind.READY, detail)
+      shown.end(StatusKind.READY, detail)
       return text
     } catch (e: Comp1337Exception) {
-      failed(e, settings)
+      failed(e)
       return ""
     }
   }
@@ -78,12 +88,10 @@ class CompletionEngine(
     settings: Comp1337Settings.State,
     read: suspend (CompletionConfig) -> CaretWindow?,
   ): Boolean {
+    val seen = stops.count()
     try {
       val config = CompletionConfig.from(settings)
-      if (!config.enabled) {
-        status.pause(PAUSED)
-        return false
-      }
+      if (!config.enabled) return false
       val window = read(config)
       val prompt = if (window == null) {
         prompt(STAND_IN_PREFIX, STAND_IN_SUFFIX, config)
@@ -95,22 +103,26 @@ class CompletionEngine(
       status.show(StatusKind.READY, "${config.modelName} is warmed up")
       return true
     } catch (e: Comp1337Exception) {
-      failed(e, settings)
+      if (!stopped(e, seen)) failed(e)
       return false
     }
   }
 
-  /** The cleaned answer, or null if the model timed out. */
+  /**
+   * The cleaned answer, or null if the model timed out, which is then
+   * what [shown] ends with.
+   */
   private suspend fun ask(
     config: CompletionConfig,
     window: CaretWindow,
     scope: suspend (String) -> String,
+    shown: Showing,
   ): String? {
     val request = prompt(window.prefix, window.suffix, config)
     val raw = model.complete(request, config)
     if (raw == null) {
       health.timeout(config.timeoutMs)?.let(notify)
-      status.show(
+      shown.end(
         StatusKind.SLOW,
         "No answer within ${config.timeoutMs} ms",
       )
@@ -138,21 +150,29 @@ class CompletionEngine(
     return Prompt(prefix, suffix, history)
   }
 
-  private fun failed(
-    e: Comp1337Exception,
-    settings: Comp1337Settings.State,
-  ) {
-    if (!settings.enabled) {
-      status.pause(PAUSED)
-      return
-    }
+  /**
+   * Whether [e] only says that the server was stopped on purpose: it
+   * is a [ServerStopped], or a stop came since the count was [seen].
+   */
+  private fun stopped(e: Comp1337Exception, seen: Int): Boolean =
+    e is ServerStopped || stops.count() != seen
+
+  /** Reports the failure [e] that no request on the board ends with. */
+  private fun failed(e: Comp1337Exception) {
+    status.show(noted(e), e.reason)
+  }
+
+  /**
+   * Counts the failure [e], with a notice when one is due, and returns
+   * the kind of status it is to be shown as.
+   */
+  private fun noted(e: Comp1337Exception): StatusKind {
     health.failure(e.reason, e.fix)?.let(notify)
-    val kind = if (e.fix == Fix.INSTALL_MANAGED) {
+    return if (e.fix == Fix.INSTALL_MANAGED) {
       StatusKind.NEEDS_DOWNLOAD
     } else {
       StatusKind.ERROR
     }
-    status.show(kind, e.reason)
   }
 
   companion object {

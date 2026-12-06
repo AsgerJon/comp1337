@@ -46,8 +46,8 @@ class ServerSupervisorTest {
         launches += argv
         envs += env
         logs.add(l)
-        launchFailure?.let { throw it }
         onLaunch()
+        launchFailure?.let { throw it }
         processes.removeFirst()
       },
       {
@@ -79,6 +79,12 @@ class ServerSupervisorTest {
 
   private fun refused(gpu: Boolean = true): String =
     assertFailsWith<Comp1337Exception> {
+      supervisor.access(install, gpu, 4096)
+    }.reason
+
+  /** The reason of a refusal that is a stop on purpose, not a problem. */
+  private fun stopped(gpu: Boolean = true): String =
+    assertFailsWith<ServerStopped> {
       supervisor.access(install, gpu, 4096)
     }.reason
 
@@ -293,8 +299,8 @@ class ServerSupervisorTest {
     supervisor.access(install, true, 4096)
     supervisor.hold()
     assertEquals(1, p.stops)
-    assertEquals("comp1337 is paused", refused())
-    assertEquals("comp1337 is paused", refused(gpu = false))
+    assertEquals("comp1337 is paused", stopped())
+    assertEquals("comp1337 is paused", stopped(gpu = false))
     assertEquals(1, launches.size)
     supervisor.release()
     proc()
@@ -320,7 +326,7 @@ class ServerSupervisorTest {
   fun aHoldDuringTheLaunchStopsTheNewServer() {
     val p = proc()
     onLaunch = { supervisor.hold() }
-    assertEquals("comp1337 is paused", refused())
+    assertEquals("comp1337 is paused", stopped())
     assertEquals(1, p.stops)
     assertTrue(probes.isEmpty())
     onLaunch = {}
@@ -335,17 +341,162 @@ class ServerSupervisorTest {
     val p = proc()
     ready = { false }
     sleeper = { supervisor.hold() }
-    assertEquals(
-      "llama-server exited with code 0 during startup. Log $log: " +
-        "(no log yet)",
-      refused(),
-    )
+    assertEquals("llama-server was stopped", stopped())
     assertEquals(1, p.stops)
-    assertEquals("comp1337 is paused", refused())
+    assertEquals("comp1337 is paused", stopped())
     ready = { true }
     supervisor.release()
     proc()
     supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun aStopDuringTheLaunchStopsTheNewServer() {
+    val p = proc()
+    onLaunch = { supervisor.stop() }
+    assertEquals("llama-server was stopped", stopped())
+    assertEquals(1, p.stops)
+    assertFalse(p.alive)
+    assertTrue(probes.isEmpty())
+    onLaunch = {}
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun aLaunchThatFailsUnderAStopIsNotAProblem() {
+    launchFailure = Comp1337Exception("Cannot start /srv/ls")
+    onLaunch = { supervisor.stop() }
+    assertEquals("llama-server was stopped", stopped())
+    onLaunch = {}
+    assertEquals("Cannot start /srv/ls", refused())
+  }
+
+  @Test
+  fun aStopWhileTheModelLoadsIsNotAFailedStart() {
+    val p = proc()
+    ready = { false }
+    sleeper = { supervisor.stop() }
+    assertEquals("llama-server was stopped", stopped())
+    assertEquals(1, p.stops)
+    // Nothing was remembered: the same server may be started again.
+    ready = { true }
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun aServerStoppedWhileItAnswersItsProbeIsNotReady() {
+    val p = proc()
+    ready = {
+      supervisor.stop()
+      true
+    }
+    assertEquals("llama-server was stopped", stopped())
+    assertEquals(1, p.stops)
+    assertEquals(listOf("starting: Loading a.gguf on port 5000"), shown)
+  }
+
+  @Test
+  fun aReadyServerStoppedJustNowIsNotReportedAsDead() {
+    val p = proc()
+    supervisor.access(install, true, 4096)
+    // The stop comes between the look at the process and the answer.
+    p.onAlive = { supervisor.stop() }
+    assertEquals("llama-server was stopped", stopped())
+    p.onAlive = {}
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun stopsAreCounted() {
+    assertEquals(0, supervisor.stops())
+    supervisor.stop()
+    assertEquals(1, supervisor.stops())
+    supervisor.stopIfServing(Path.of("/m/a.gguf"))
+    assertEquals(2, supervisor.stops())
+    supervisor.hold()
+    assertEquals(3, supervisor.stops())
+  }
+
+  @Test
+  fun aCallerThatLookedBeforeAStopStartsNothing() {
+    val seen = supervisor.stops()
+    supervisor.stop()
+    assertFailsWith<ServerStopped> {
+      supervisor.access(install, true, 4096, seen)
+    }
+    assertTrue(launches.isEmpty())
+    proc()
+    supervisor.access(install, true, 4096, supervisor.stops())
+    assertEquals(1, launches.size)
+  }
+
+  @Test
+  fun whileEverythingIsDeletedNoServerRunsOrStarts() {
+    val p = proc()
+    supervisor.access(install, true, 4096)
+    val before = supervisor.stops()
+    var during = 0
+    val result = supervisor.whileStopped {
+      assertEquals(1, p.stops)
+      assertEquals("llama-server was stopped", stopped())
+      during = supervisor.stops()
+      "deleted"
+    }
+    assertEquals("deleted", result)
+    assertEquals(1, launches.size)
+    // The count moved when it began and when it was over.
+    assertEquals(before + 1, during)
+    assertEquals(before + 2, supervisor.stops())
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(2, launches.size)
+  }
+
+  @Test
+  fun deletingThatFailsStillLetsServersStartAgain() {
+    assertFailsWith<IllegalStateException> {
+      supervisor.whileStopped { error("disk trouble") }
+    }
+    assertFailsWith<IllegalStateException> {
+      supervisor.whileNotServing(install.model) { error("disk trouble") }
+    }
+    proc()
+    supervisor.access(install, true, 4096)
+    assertEquals(1, launches.size)
+  }
+
+  @Test
+  fun whileAModelIsDeletedOnlyThatModelIsKeptFromStarting() {
+    val other = Installation(Path.of("/srv/ls"), Path.of("/m/b.gguf"))
+    val p = proc()
+    supervisor.access(install, true, 4096)
+    val before = supervisor.stops()
+    // Deleting another model leaves the running server alone.
+    assertEquals(
+      "kept",
+      supervisor.whileNotServing(other.model) {
+        supervisor.access(install, true, 4096)
+        "kept"
+      },
+    )
+    assertEquals(0, p.stops)
+    assertEquals(before + 2, supervisor.stops())
+    // Deleting the model it runs stops it, and starts none from it.
+    val q = proc()
+    supervisor.whileNotServing(install.model) {
+      assertEquals(1, p.stops)
+      assertEquals("llama-server was stopped", stopped())
+      // A server for another model may start meanwhile.
+      supervisor.access(other, true, 4096)
+    }
+    assertEquals(0, q.stops)
     assertEquals(2, launches.size)
   }
 
@@ -366,7 +517,9 @@ class ServerSupervisorTest {
         outcome.set(t)
       }
     }
-    worker.join(2_000)
+    // A minute: a free lock is taken at once, however slow the
+    // machine, and a held one never.
+    worker.join(60_000)
     assertFalse(worker.isAlive, "the lock was not released")
     val failure = outcome.get()
     if (failure != null && failure !is Comp1337Exception) throw failure
