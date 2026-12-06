@@ -27,10 +27,11 @@ import javax.swing.JButton
 import javax.swing.JEditorPane
 
 /**
- * IDE glue: the history part of the settings page. It explains how the
- * records of accepted suggestions teach comp1337, says how many there
- * are, lists them, and lets the user look at, edit, delete, import and
- * export them. The work is [com.asgerjon.comp1337.FeedbackLog]'s.
+ * IDE glue: the history in the Fine Tuning part of the settings page.
+ * It explains how the records of accepted suggestions teach comp1337,
+ * says how many there are, lists them, and lets the user look at,
+ * edit, delete, import and export them. The work is
+ * [com.asgerjon.comp1337.FeedbackLog]'s.
  */
 class HistorySection(
   private val service: LocalModelService,
@@ -44,7 +45,10 @@ class HistorySection(
   private lateinit var export: JButton
   private lateinit var deleteAll: JButton
 
-  /** Adds the section to [panel]. */
+  /**
+   * Adds the history to [panel], which is the Fine Tuning part of the
+   * page.
+   */
   fun build(panel: Panel) {
     table.setShowGrid(false)
     table.emptyText.text =
@@ -62,7 +66,7 @@ class HistorySection(
     open.installOn(table)
     val scroll = JBScrollPane(table)
     scroll.preferredSize = JBUI.size(WIDTH, HEIGHT)
-    panel.group("Your History") {
+    with(panel) {
       row {
         text(
           "comp1337 learns from the suggestions you accept. An " +

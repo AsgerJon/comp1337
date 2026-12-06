@@ -23,10 +23,11 @@ import javax.swing.Timer
 
 /**
  * IDE glue: the Settings > Tools > comp1337 page. From the top: the
- * models, the status with a field to try it in, the history, and,
- * folded away, the settings of an external server and the numbers for
- * fine tuning. The three sections are in the ui package; this class
- * puts the page together and applies it.
+ * models, the status with a field to try it in, and Fine Tuning, which
+ * is the history and, folded away under Advanced, the numbers. Last
+ * and folded away too, the settings of an external server. The models,
+ * the status and the history are in the ui package; this class puts
+ * the page together and applies it.
  *
  * Downloading, removing, pausing and the history buttons act at once;
  * everything else waits for Apply. The API token is not a persisted
@@ -59,7 +60,57 @@ class Comp1337Configurable : Configurable {
     val created = panel {
       modelsPart.build(this)
       statusPart.build(this)
-      historyPart.build(this)
+      group("Fine Tuning") {
+        historyPart.build(this)
+        collapsibleGroup("Advanced") {
+          row("Keep time (s):") {
+            intTextField(CompletionConfig.KEEP_SECONDS_RANGE)
+              .bindIntText(s::keepSeconds)
+              .comment(
+                "How long an accepted suggestion must stay untouched " +
+                  "for its record to be kept."
+              )
+          }
+          row("History (characters):") {
+            intTextField(CompletionConfig.HISTORY_CHARS_RANGE)
+              .bindIntText(s::historyChars)
+              .comment(
+                "How many characters of kept records go in front of " +
+                  "every request, capped to what fits the model. " +
+                  "Without a graphics card, keep this small: a long " +
+                  "prompt slows every answer."
+              )
+          }
+          row("Max tokens:") {
+            intTextField(CompletionConfig.MAX_TOKENS_RANGE)
+              .bindIntText(s::maxTokens)
+          }
+          row("Context (characters):") {
+            intTextField(CompletionConfig.PREFIX_CHARS_RANGE)
+              .bindIntText(s::prefixChars)
+              .comment(
+                "How much of the code in front of the caret the model " +
+                  "is given as the context of a suggestion."
+              )
+          }
+          row("Code after the caret (characters):") {
+            intTextField(CompletionConfig.SUFFIX_CHARS_RANGE)
+              .bindIntText(s::suffixChars)
+              .comment(
+                "How much of the code behind the caret the model is " +
+                  "given, so that a suggestion fits what follows."
+              )
+          }
+          row("Request timeout (ms):") {
+            intTextField(CompletionConfig.TIMEOUT_MS_RANGE)
+              .bindIntText(s::timeoutMs)
+          }
+          row("Typing debounce (ms):") {
+            intTextField(CompletionConfig.DEBOUNCE_MS_RANGE)
+              .bindIntText(s::debounceMs)
+          }
+        }
+      }
       collapsibleGroup("External Server (Advanced)") {
         row {
           text(
@@ -128,54 +179,6 @@ class Comp1337Configurable : Configurable {
             )
         }
       }.expanded = s.mode == ServerMode.EXTERNAL.id
-      collapsibleGroup("Fine Tuning (Advanced)") {
-        row("Keep time (s):") {
-          intTextField(CompletionConfig.KEEP_SECONDS_RANGE)
-            .bindIntText(s::keepSeconds)
-            .comment(
-              "How long an accepted suggestion must stay untouched " +
-                "for its record to be kept."
-            )
-        }
-        row("History (characters):") {
-          intTextField(CompletionConfig.HISTORY_CHARS_RANGE)
-            .bindIntText(s::historyChars)
-            .comment(
-              "How many characters of kept records go in front of " +
-                "every request, capped to what fits the model. " +
-                "Without a graphics card, keep this small: a long " +
-                "prompt slows every answer."
-            )
-        }
-        row("Max tokens:") {
-          intTextField(CompletionConfig.MAX_TOKENS_RANGE)
-            .bindIntText(s::maxTokens)
-        }
-        row("Context (characters):") {
-          intTextField(CompletionConfig.PREFIX_CHARS_RANGE)
-            .bindIntText(s::prefixChars)
-            .comment(
-              "How much of the code in front of the caret the model " +
-                "is given as the context of a suggestion."
-            )
-        }
-        row("Code after the caret (characters):") {
-          intTextField(CompletionConfig.SUFFIX_CHARS_RANGE)
-            .bindIntText(s::suffixChars)
-            .comment(
-              "How much of the code behind the caret the model is " +
-                "given, so that a suggestion fits what follows."
-            )
-        }
-        row("Request timeout (ms):") {
-          intTextField(CompletionConfig.TIMEOUT_MS_RANGE)
-            .bindIntText(s::timeoutMs)
-        }
-        row("Typing debounce (ms):") {
-          intTextField(CompletionConfig.DEBOUNCE_MS_RANGE)
-            .bindIntText(s::debounceMs)
-        }
-      }
     }
     panel = created
     models = modelsPart

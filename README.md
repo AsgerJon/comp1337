@@ -17,8 +17,8 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
   - [Status](#status)
   - [Pause and Resume](#pause-and-resume)
   - [Try it](#try-it)
-  - [Your History](#your-history)
-  - [External Server and Fine Tuning](#external-server-and-fine-tuning)
+  - [Fine Tuning](#fine-tuning)
+  - [External Server](#external-server)
 - [Two ways to run the model](#two-ways-to-run-the-model)
   - [Managed mode](#managed-mode-default)
   - [How downloads work](#how-downloads-work)
@@ -89,7 +89,7 @@ more than one line, whichever key accepted it:
 - **A line key** leaves a record of the line it took, so three presses
   are three records.
 - **The word key** leaves nothing, unless you tick **Record suggestions
-  that were accepted one word at a time** under Your History. Then the
+  that were accepted one word at a time** under Fine Tuning. Then the
   words accepted on one line are one record, together with the rest of
   that line if it is accepted right after them.
 
@@ -99,8 +99,8 @@ What you type yourself is never part of a record.
 
 Everything is on one page, **Settings | Tools | comp1337**; a click on
 `comp1337` in the status bar opens it. From the top it has
-**Models**, **Status** and **Your History**, and, folded away at the
-bottom, **External Server (Advanced)** and **Fine Tuning (Advanced)**.
+**Models**, **Status** and **Fine Tuning**, and, folded away at the
+bottom, **External Server (Advanced)**.
 
 The page has two kinds of controls:
 
@@ -221,7 +221,11 @@ moving the caret dismisses it.
 - While comp1337 is paused, downloading or failing, the field shows no
   suggestions; the status above it says why.
 
-### Your History
+### Fine Tuning
+
+Everything that shapes what comp1337 suggests to you: your history,
+which is the records of the suggestions you accepted, and, folded away
+under **Advanced**, the numbers.
 
 comp1337 learns from the suggestions you accept. An accepted
 suggestion leaves a **record**: its context, which is the code in
@@ -234,7 +238,7 @@ This part of the page is where you see and manage the records.
 - **How many there are**, in one line, for example
   `Records: 412 kept, 37 undone, 1.3 MB on disk. The model is shown
   the newest 96 kept.` The model is shown as many of the newest kept
-  records as fit the history size under Fine Tuning.
+  records as fit the history size under Advanced.
 - **The list** has every record, newest first: when, in which file,
   whether it was kept or undone, and the accepted suggestion.
 
@@ -286,21 +290,22 @@ Three boxes under the list, all waiting for Apply:
 If the history file cannot be read, this part says why in place of the
 numbers, and **Delete All...** starts a fresh one.
 
-### External Server and Fine Tuning
+**Advanced**, under the boxes and folded away until you click its
+title, has the numbers: how long an accepted suggestion must stay
+untouched for its record to be kept, how many characters of records
+go in front of a request, how long a suggestion may be, how much
+context and how much code after the caret is sent, the request
+timeout and the typing pause. They wait for Apply. The defaults and
+ranges are under [Settings](#settings).
 
-Two parts at the bottom, folded away until you click their titles:
+### External Server
 
-- **External Server (Advanced)**: tick **Use an external server
-  instead of the models above** to make comp1337 talk to a model
-  server you run yourself, and fill in its address. See
-  [External mode](#external-mode). It opens by itself when external
-  mode is on.
-- **Fine Tuning (Advanced)**: the numbers. How long an accepted
-  suggestion must stay untouched for its record to be kept, how many
-  characters of records go in front of a request, how long a
-  suggestion may be, how much context and how much code after the
-  caret is sent, the request timeout and the typing pause. The
-  defaults and ranges are under [Settings](#settings).
+The last part of the page, folded away until you click its title,
+**External Server (Advanced)**. Tick **Use an external server instead
+of the models above** to make comp1337 talk to a model server you run
+yourself, and fill in its address. See
+[External mode](#external-mode). It opens by itself when external mode
+is on.
 
 ## Two ways to run the model
 
@@ -406,7 +411,7 @@ llama-server and the models take and asks what to do with them:
 The question comes at an uninstall only: not when comp1337 is disabled
 or replaced by another version, and not when nothing is downloaded.
 Your history and your settings are not touched either way. If the
-history is to go too, use **Delete All...** under Your History before
+history is to go too, use **Delete All...** under Fine Tuning before
 you uninstall.
 
 ### External mode
@@ -525,7 +530,7 @@ record are separate amounts:
 
 | Where | In front of the suggestion | After it |
 | --- | --- | --- |
-| A request to the model | up to 4000 characters (Context under Fine Tuning) | up to 1000 (Code after the caret) |
+| A request to the model | up to 4000 characters (Context under Advanced) | up to 1000 (Code after the caret) |
 | A record on disk | up to 1500 characters | up to 500 |
 | A record shown to the model | the last 300 of those | the first 100 |
 
@@ -558,7 +563,7 @@ when you write records by hand. `file` is shown in the list; for the
 model only its ending matters, since it is shown each record as a file
 with that ending. **Export...** in the
 settings writes this format and **Import...** reads it; see
-[Your History](#your-history) for those and for editing and deleting.
+[Fine Tuning](#fine-tuning) for those and for editing and deleting.
 comp1337 rewrites the file through a copy that replaces it in one
 step, so a crash in the middle leaves the old history.
 
@@ -617,22 +622,22 @@ four act at once or on Apply as described under
 | Pause or Resume | Status | running | | on and off; survives restarts |
 | Selected model | Models | Qwen2.5-Coder 1.5B | the three models | managed only |
 | Use the graphics card | Models | on | | managed only; `-ngl 999` or `0` |
-| Record accepted suggestions | Your History | on | | make records |
-| Record suggestions that were accepted one word at a time | Your History | off | | the word key leaves records too |
-| Show kept records to the model | Your History | on | | records in prompts |
+| Record accepted suggestions | Fine Tuning | on | | make records |
+| Record suggestions that were accepted one word at a time | Fine Tuning | off | | the word key leaves records too |
+| Show kept records to the model | Fine Tuning | on | | records in prompts |
 | Use an external server | External Server | off | | external mode instead of managed |
 | Backend | External Server | `openai` | `openai`, `llamacpp` | external only |
 | Endpoint | External Server | `http://127.0.0.1:1234/v1` | loopback only | external only |
 | Model | External Server | `qwen2.5-coder-1.5b` | required for `openai` | external only |
 | API token | External Server | empty | visible ASCII, no spaces | external only, in the keychain |
 | FIM template | External Server | `qwen` | see above | external `openai` only |
-| Keep time (s) | Fine Tuning | 30 | 1 to 600 | wait before a record is kept |
-| History (characters) | Fine Tuning | 60000 | 1000 to 300000 | records in a request; capped to what the model can read |
-| Max tokens | Fine Tuning | 64 | 1 to 1024 | generation budget |
-| Context (characters) | Fine Tuning | 4000 | 0 to 64000 | code in front of the caret |
-| Code after the caret (characters) | Fine Tuning | 1000 | 0 to 64000 | code behind the caret |
-| Timeout (ms) | Fine Tuning | 1500 | 100 to 60000 | slower answers are dropped |
-| Debounce (ms) | Fine Tuning | 100 | 0 to 2000 | pause after typing |
+| Keep time (s) | Fine Tuning, Advanced | 30 | 1 to 600 | wait before a record is kept |
+| History (characters) | Fine Tuning, Advanced | 60000 | 1000 to 300000 | records in a request; capped to what the model can read |
+| Max tokens | Fine Tuning, Advanced | 64 | 1 to 1024 | generation budget |
+| Context (characters) | Fine Tuning, Advanced | 4000 | 0 to 64000 | code in front of the caret |
+| Code after the caret (characters) | Fine Tuning, Advanced | 1000 | 0 to 64000 | code behind the caret |
+| Timeout (ms) | Fine Tuning, Advanced | 1500 | 100 to 60000 | slower answers are dropped |
+| Debounce (ms) | Fine Tuning, Advanced | 100 | 0 to 2000 | pause after typing |
 
 ## Compatibility
 

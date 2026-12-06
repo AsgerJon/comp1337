@@ -99,7 +99,7 @@ intellijPlatform {
       <p><b>0.3.0</b>, the first feature update:</p>
       <ul>
         <li><b>A new settings page</b> in three parts: Models, Status
-          and Your History.</li>
+          and Fine Tuning.</li>
         <li><b>Models</b>: each one on its own line with whether it is
           downloaded, where it is saved, and its own Download, Cancel
           and Remove.</li>

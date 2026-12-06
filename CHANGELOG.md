@@ -16,8 +16,9 @@ connections instead of one. The README describes all of it under
 ### Added
 
 - **A new settings page** (Settings | Tools | comp1337) in three parts,
-  Models, Status and Your History, with the settings for an external
-  server and the tuning numbers folded away under them.
+  Models, Status and Fine Tuning. Fine Tuning has your history and,
+  folded away under Advanced, the numbers. The settings for an
+  external server are folded away at the bottom.
 - **Models, one line each.** Every managed model shows whether it is
   downloaded and the full path where its file is, or will be, saved.
   The path can be selected and copied, and **Open folder** shows the
@@ -70,7 +71,7 @@ connections instead of one. The README describes all of it under
   Face are asked once per download where the file is; the pieces come
   from their content networks.
 - **Record suggestions that were accepted one word at a time**, a
-  box under Your History that is off at first. Ticked, the words
+  box under Fine Tuning that is off at first. Ticked, the words
   accepted with the word key on one line are one record, together
   with the rest of that line if it is accepted right after them.
   Unticked, the word key leaves no record.
@@ -94,7 +95,7 @@ connections instead of one. The README describes all of it under
 - **One set of words in the settings.** A suggestion is accepted or
   rejected, the code in front of it is its context, and what is saved
   of an accepted suggestion is a record. No label speaks in the first
-  person any more. In Fine Tuning, Prefix chars is now Context
+  person any more. Among the numbers, Prefix chars is now Context
   (characters) and Suffix chars is Code after the caret (characters).
 - **Pause replaces the Enable box.** If you had comp1337 turned off,
   it now shows as Paused, and Resume turns it on. Turning it off used
@@ -103,8 +104,9 @@ connections instead of one. The README describes all of it under
 - **External mode is a tick box**, "Use an external server instead
   of the models above", under External Server (Advanced), in place of
   the Mode list. Your choice carries over.
-- **Keep time and History (characters) moved** to Fine Tuning
-  (Advanced), with the other numbers.
+- **The numbers are under Advanced in Fine Tuning**: keep time,
+  History (characters), max tokens, context, code after the caret,
+  timeout and debounce, in one place under your history.
 - **Apply starts the model at once** with the new settings and warms
   it up, so the status shows right away whether they work. Before,
   they took effect with the next keystroke.
