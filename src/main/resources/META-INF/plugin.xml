@@ -21,7 +21,8 @@
       endpoint, web UI and cross-origin access turned off. Nothing is
       downloaded without that click. The downloads (0.5 to 8.1 GB, in
       the IDE system folder) can be removed in the settings, one model
-      at a time or all at once; uninstalling does not remove them.
+      at a time or all at once. When you uninstall comp1337, it asks
+      whether they are to be deleted too.
     </p>
     <p>
       <b>External mode</b> (advanced; see the
@@ -37,10 +38,11 @@
       parser cuts them where that function ends.
     </p>
     <p>
-      <b>Learns from what you accept</b>: suggestions you keep are shown
-      to the model in front of every prompt, so completions lean toward
-      how you write. No training, nothing leaves your machine, one click
-      deletes it.
+      <b>Learns from what you accept</b>: an accepted suggestion leaves
+      a record, its first line with the code in front of it, and the
+      records you keep are shown to the model in front of every prompt,
+      so completions lean toward how you write. No training, nothing
+      leaves your machine, one click deletes it.
     </p>
     <p>
       <b>You stay in charge</b>: the settings page says in plain words

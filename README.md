@@ -27,6 +27,7 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 - [Your history in every prompt](#your-history-in-every-prompt)
 - [How completions work](#how-completions-work)
 - [Settings](#settings)
+- [Development versions](#development-versions)
 - [Compatibility](#compatibility)
 - [License and disclaimer](#license-and-disclaimer)
 - [Build and test](#build-and-test)
@@ -34,8 +35,8 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Getting started
 
-1. Install **comp1337** from **Settings | Plugins | Marketplace** and
-   restart the IDE.
+1. Install **comp1337** from **Settings | Plugins | Marketplace**, and
+   restart the IDE if it asks.
 2. Open **Settings | Tools | comp1337**. The Status block says
    **Waiting for a download** and has a **Download 1.7 GB** button: the
    default model, Qwen2.5-Coder 1.5B, and llama-server, the program
@@ -109,10 +110,10 @@ The page has two kinds of controls:
   They do not wait for Apply, and closing the dialog with Cancel does
   not undo them.
 - **Choices wait for Apply.** The selected model, the graphics card
-  box, the two history boxes and everything in the advanced parts take
-  effect when you click **Apply** or **OK**. The model is then started
-  with the new settings right away, so the Status block tells you
-  whether they work.
+  box, the three boxes under the history list and everything under
+  Advanced and under External Server take effect when you click
+  **Apply** or **OK**. The model is then started with the new settings
+  right away, so the Status block tells you whether they work.
 
 The page keeps itself current while it is open: download progress, the
 status and the history list all follow what happens.
@@ -436,9 +437,11 @@ Setup:
    Use the port your server actually listens on.
 3. If the server requires an API token (for example `llama-server
    --api-key`), enter it under **API token**.
-4. Click **Apply** and type in an editor. The status bar shows ● after
-   an answer, or ⚠ with the reason in its tooltip. Failures also show a
-   notice with a link back to this guide.
+4. Click **Apply** and type in the **Try it** field on the same page,
+   or in an editor. The Status block says **Running** after an answer,
+   or **Problem** with the reason under it; the status bar shows the
+   same as ● or ⚠. Failures also show a notice with a link back to
+   this guide.
 
 What comp1337 sends:
 
@@ -613,9 +616,9 @@ the first changed record, once, which can make that one request slow.
 
 ## Settings
 
-Every setting, where it is on the page, and what it accepts. The first
-four act at once or on Apply as described under
-[The settings page](#the-settings-page); the rest wait for Apply.
+Every setting, where it is on the page, and what it accepts. Pause
+and Resume act at once; every other setting waits for Apply, as
+described under [The settings page](#the-settings-page).
 
 | Setting | Where | Default | Range | Meaning |
 | --- | --- | --- | --- | --- |
@@ -638,6 +641,29 @@ four act at once or on Apply as described under
 | Code after the caret (characters) | Fine Tuning, Advanced | 1000 | 0 to 64000 | code behind the caret |
 | Timeout (ms) | Fine Tuning, Advanced | 1500 | 100 to 60000 | slower answers are dropped |
 | Debounce (ms) | Fine Tuning, Advanced | 100 | 0 to 2000 | pause after typing |
+
+## Development versions
+
+Before a release, comp1337 goes out as development versions
+(`0.3.0-dev0`, `0.3.0-dev1` and so on) and then as release candidates
+(`0.3.0-rc0` and so on). They are for trying what comes next, so
+expect rough edges. There are two ways to get one:
+
+- **From its Marketplace channel.** In **Settings | Plugins**, open
+  the gear menu, choose **Manage Plugin Repositories...** and add
+  `https://plugins.jetbrains.com/plugins/dev/36621` for development
+  versions, or `https://plugins.jetbrains.com/plugins/rc/36621` for
+  release candidates. The IDE then offers the newest version on that
+  channel as an update. A repository you add takes precedence over
+  the stable channel, so remove it again when you want only releases.
+- **From GitHub.** Every version is on the
+  [releases page](https://github.com/AsgerJon/comp1337/releases) with
+  its zip. Install it with **Install Plugin from Disk...** in the same
+  gear menu.
+
+**Settings | Plugins** shows which version is installed. Installing
+one version over another does not touch your downloads, your history
+or your settings.
 
 ## Compatibility
 
@@ -746,7 +772,7 @@ tests show as annotations on the run.
 `FuzzTest` throws stupid input at everything a user, a file or a
 model server can reach: wild settings, endpoints, tokens, server
 replies, history files, edits to the history, and code around the
-caret. Each of its fifteen tests tries 2,000 inputs from a fixed seed,
+caret. Each of its sixteen tests tries 2,000 inputs from a fixed seed,
 so every run is the same and a failure can be run again; it names the
 case and spells out the input. The rule: whatever comes in, the answer
 is a result or a `Comp1337Exception` (which the IDE shows as a

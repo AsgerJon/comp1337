@@ -3,14 +3,17 @@
 What users of comp1337 will notice, newest version first. A version
 goes out three times: as `-devN` on the Marketplace's `dev` channel, as
 `-rcN` on its `rc` channel, and then as the release on the stable
-channel. Only releases are listed here.
+channel. Only releases are listed here. How to install a development
+version is in the README, under
+[Development versions](README.md#development-versions).
 
 ## 0.3.0 (not released yet)
 
 The first feature update. The settings page is new from top to bottom,
 comp1337 can be paused, models are downloaded and removed one by one,
-your history can be seen and managed, and downloads use eight
-connections instead of one. The README describes all of it under
+your history can be seen and managed, a suggestion can be accepted a
+line at a time, and downloads use eight connections instead of one.
+The README describes all of it under
 [The settings page](README.md#the-settings-page).
 
 ### Added
@@ -41,7 +44,7 @@ connections instead of one. The README describes all of it under
   retried after a settings change or a reinstall.
 - **Try it.** A small editor on the settings page: type, see the
   suggestion in grey, accept it with Tab, as in a real editor. Nothing
-  typed or accepted there is recorded.
+  typed or accepted there leaves a record.
 - **A key for the rest of the line.** Ctrl+Alt+Right accepts a
   suggestion up to the end of its current line. Tab for the whole
   suggestion and Ctrl+Right for its next word were the IDE's keys
@@ -62,6 +65,11 @@ connections instead of one. The README describes all of it under
   or to seed the history with examples written by hand. Import adds
   records as the newest, skips those you already have, and refuses a
   file as a whole if any line in it is not a record.
+- **Record suggestions that were accepted one word at a time**, a
+  box under Fine Tuning that is off at first. Ticked, the words
+  accepted with the word key on one line are one record, together
+  with the rest of that line if it is accepted right after them.
+  Unticked, the word key leaves no record.
 - **Downloads in pieces over 8 connections.** Files are fetched as
   16 MiB pieces over up to 8 connections at once, since one connection
   to a content network can be stuck far below the line's speed. In one
@@ -70,11 +78,6 @@ connections instead of one. The README describes all of it under
   or breaks off is fetched again, up to 4 times. GitHub and Hugging
   Face are asked once per download where the file is; the pieces come
   from their content networks.
-- **Record suggestions that were accepted one word at a time**, a
-  box under Fine Tuning that is off at first. Ticked, the words
-  accepted with the word key on one line are one record, together
-  with the rest of that line if it is accepted right after them.
-  Unticked, the word key leaves no record.
 - **A question when comp1337 is uninstalled**: whether llama-server
   and the downloaded models are to be deleted too. Keeping them is the
   default, so a comp1337 that is installed again needs no new
