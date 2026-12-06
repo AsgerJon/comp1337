@@ -25,8 +25,8 @@
 #
 #  The last full release is 0.1.0, the first version, written by Mistral.
 MAJOR=0
-MINOR=2
+MINOR=3
 MICRO=1
-RC=3
-DEV=1
-LEVEL=minor
+RC=0
+DEV=0
+LEVEL=none
