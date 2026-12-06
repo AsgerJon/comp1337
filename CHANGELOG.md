@@ -189,6 +189,14 @@ threads share, and each fix has a test that needs no luck to fail:
   edits a copy, and Apply publishes it in one step, as Pause and
   Resume do with theirs: a request reads the settings from before the
   change or from after it.
+- **With two requests under way at once, the status bar could show
+  the model as idle while the newer one was still asking**, or not,
+  depending on which of them was over first. A cancelled request put
+  back the status from before both, and a late answer to the older one
+  took the place of the newer one's Thinking. The status now tells
+  requests apart: it shows the newest one that is still under way, and
+  what a request reports when it is over is shown once no newer one
+  is. Whichever is over first, the status is the same.
 
 ### Internal
 

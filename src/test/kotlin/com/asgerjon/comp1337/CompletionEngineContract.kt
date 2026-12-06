@@ -392,6 +392,91 @@ abstract class CompletionEngineContract {
     )
   }
 
+  /**
+   * Makes the model's next answer [answer], given while a newer
+   * request has put itself on the board. Returns what ends the newer.
+   */
+  private fun aNewerRequestAsksBefore(
+    answer: () -> String?,
+  ): () -> Unit {
+    var newer: Showing? = null
+    model.answer = {
+      newer = board.showDuring(StatusKind.THINKING, "Asking again")
+      answer()
+    }
+    return { checkNotNull(newer).drop() }
+  }
+
+  @Test
+  fun anAnswerDoesNotHideANewerRequestThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore { "x" }
+    assertEquals("x", suggest())
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals(
+      "ready: Last suggestion: 1 characters in 0 ms from " +
+        "qwen2.5-coder-1.5b",
+      shown.last(),
+    )
+  }
+
+  @Test
+  fun aTimeoutDoesNotHideANewerRequestThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore { null }
+    assertEquals("", suggest { timeoutMs = 700 })
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("slow: No answer within 700 ms", shown.last())
+  }
+
+  @Test
+  fun aFailureDoesNotHideANewerRequestThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore {
+      throw Comp1337Exception("boom")
+    }
+    assertEquals("", suggest())
+    assertEquals(listOf("boom"), messages())
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("error: boom", shown.last())
+  }
+
+  @Test
+  fun aCancelledRequestDoesNotHideANewerOneThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore {
+      throw CancellationException("stale")
+    }
+    assertFailsWith<CancellationException> { suggest() }
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("starting: Waiting for the first request", shown.last())
+  }
+
+  @Test
+  fun aStoppedRequestDoesNotHideANewerOneThatIsStillAsking() {
+    val newerIsOver = aNewerRequestAsksBefore {
+      throw ServerStopped("llama-server was stopped")
+    }
+    assertEquals("", suggest())
+    assertTrue(notices.isEmpty())
+    assertEquals("thinking: Asking again", shown.last())
+    newerIsOver()
+    assertEquals("starting: Waiting for the first request", shown.last())
+  }
+
+  @Test
+  fun anUnexpectedFailureTakesTheRequestOffTheBoard() {
+    model.answer = { throw IllegalStateException("bug") }
+    assertFailsWith<IllegalStateException> { suggest() }
+    assertEquals(
+      listOf(
+        "thinking: Asking qwen2.5-coder-1.5b",
+        "starting: Waiting for the first request",
+      ),
+      shown,
+    )
+  }
+
   @Test
   fun anEmptyAnswerSaysSo() {
     model.answer = { "   " }
