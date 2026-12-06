@@ -9,23 +9,21 @@ plugins {
 }
 
 /**
- * The version that work on the code leads to, read from the state of
- * the release buttons: the target of the open release cycle, or with
- * no cycle open the next micro after the last release.
+ * The version in work: the one that the first version heading of the
+ * change log names as not released yet. Fails if the change log names
+ * none, so a build never guesses what it is a build of.
  */
-fun nextVersion(): String {
-  val state = file("bin/release_tooling/VERSION").readLines()
-    .filter { '=' in it && !it.startsWith("#") }
-    .associate { it.substringBefore('=') to it.substringAfter('=') }
-  fun number(key: String): Int = state.getValue(key).toInt()
-  val major = number("MAJOR")
-  val minor = number("MINOR")
-  return when (val level = state.getValue("LEVEL")) {
-    "none", "micro" -> "$major.$minor.${number("MICRO")}"
-    "minor" -> "$major.${minor + 1}.0"
-    "major" -> "${major + 1}.0.0"
-    else -> error("Unknown LEVEL '$level' in bin/release_tooling/VERSION")
-  }
+fun versionInWork(): String {
+  val heading = file("CHANGELOG.md").readLines()
+    .firstOrNull { it.startsWith("## ") }
+    ?: error("CHANGELOG.md has no version heading")
+  val named = Regex("""## (\d+\.\d+\.\d+) \(not released yet\)""")
+    .matchEntire(heading)
+    ?: error(
+      "CHANGELOG.md does not say which version is in work: its first " +
+        "version heading is '$heading', not '## X.Y.Z (not released yet)'"
+    )
+  return named.groupValues[1]
 }
 
 group = "com.asgerjon"
@@ -33,13 +31,14 @@ version = "0.2.0"
 
 // The release buttons stamp the line above with the version they
 // publish. A build made any other way passes -Pdev=<label> and is then
-// a development build of the next version, as in 0.2.1-dev68+3c01b9a
-// for -Pdev=68+3c01b9a. The Plugins page of the IDE shows that version,
-// so a build can be told from a release and from another build, and
-// the IDE does not offer the last release as an update to it.
+// a development build of the version in work, as in
+// 0.3.0-dev70+3c01b9a for -Pdev=70+3c01b9a. The Plugins page of the IDE
+// shows that version, so a build can be told from a release and from
+// another build, and the IDE does not offer the last release as an
+// update to it.
 providers.gradleProperty("dev").orNull?.let { label ->
-  if (label.isBlank()) error("-Pdev needs a label, as in -Pdev=68+3c01b9a")
-  version = "${nextVersion()}-dev$label"
+  if (label.isBlank()) error("-Pdev needs a label, as in -Pdev=70+3c01b9a")
+  version = "${versionInWork()}-dev$label"
 }
 
 repositories {

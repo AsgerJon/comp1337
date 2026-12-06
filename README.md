@@ -692,22 +692,24 @@ the compile target.
 ```
 
 A build made by hand is a development build and says so. Pass
-`-Pdev=<label>` and the version becomes the next version, `-dev` and
-the label:
+`-Pdev=<label>` and the version becomes the version in work, `-dev`
+and the label:
 
 ```bash
 ./gradlew buildPlugin \
   -Pdev=$(git rev-list --count HEAD)+$(git rev-parse --short HEAD)
-# build/distributions/comp1337-0.2.1-dev68+3c01b9a.zip
+# build/distributions/comp1337-0.3.0-dev70+3c01b9a.zip
 ```
 
 **Settings | Plugins** shows that version, so a build can be told from
 a release and from another build, and the IDE does not offer the last
-release as an update to it. The next version is the target of the
-open release cycle in `bin/release_tooling/VERSION`, or with no cycle
-open the next micro after the last release. The release buttons need
-no label: they stamp the version they publish, `0.3.0-dev0` for
-example, and the IDE shows that.
+release as an update to it. The version in work is the one that the
+first version heading of `CHANGELOG.md` names as not released yet,
+`## 0.3.0 (not released yet)` for example. If that heading names a
+released version, a build with `-Pdev` stops and says so: start the
+section for the next version first. The release buttons need no label:
+they stamp the version they publish, `0.3.0-dev0` for example, and the
+IDE shows that.
 
 CI (GitHub Actions, started by hand only: Actions, pick the workflow,
 Run workflow, pick the branch): `build.yml` runs `check`, `buildPlugin`
@@ -792,7 +794,9 @@ Before the first dev press of a version:
 3. This README describes the new behaviour.
 
 After the lts press, put the release date on the version's heading in
-`CHANGELOG.md`.
+`CHANGELOG.md`. Work on the next version then starts with a new
+heading there, `## X.Y.Z (not released yet)`, which is also what names
+its development builds.
 
 Uploading needs a JetBrains Marketplace token in the repository secret
 `PUBLISH_TOKEN`. The very first upload of a plugin must be made by hand
