@@ -119,6 +119,8 @@ intellijPlatform {
           at, edit, delete, import and export. A record is the first
           line of an accepted suggestion with the code in front of
           it.</li>
+        <li><b>Uninstalling</b> asks whether the downloaded models
+          go too. Keeping them is the default.</li>
         <li><b>Faster downloads</b>: in pieces over 8 connections at
           once, and a stalled piece is fetched again.</li>
         <li>Apply starts the model with the new settings right away,
@@ -167,6 +169,8 @@ val ideGlue = listOf(
   "com/asgerjon/comp1337/AcceptLine*",
   "com/asgerjon/comp1337/AcceptChain*",
   "com/asgerjon/comp1337/PieceUpdates*",
+  "com/asgerjon/comp1337/UninstallWatch*",
+  "com/asgerjon/comp1337/StartListener*",
   // The settings page: every class in the ui package.
   "com/asgerjon/comp1337/ui/*",
 )

@@ -74,6 +74,10 @@ connections instead of one. The README describes all of it under
   accepted with the word key on one line are one record, together
   with the rest of that line if it is accepted right after them.
   Unticked, the word key leaves no record.
+- **A question when comp1337 is uninstalled**: whether llama-server
+  and the downloaded models are to be deleted too. Keeping them is the
+  default, so a comp1337 that is installed again needs no new
+  download. Your history and your settings stay either way.
 - **This change log**, and a README that starts with Getting started
   and describes every part of the settings page.
 

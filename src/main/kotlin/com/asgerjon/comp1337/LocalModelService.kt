@@ -45,6 +45,12 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /** Where downloads, the log and the history live. */
   val root: Path = PathManager.getSystemDir().resolve("comp1337")
 
+  init {
+    // Everything comp1337 does comes through this service, so this also
+    // covers a comp1337 that was installed without restarting the IDE.
+    service<UninstallWatch>()
+  }
+
   /** What the status bar widget and the settings page show. */
   val status: StatusBoard = StatusBoard()
 

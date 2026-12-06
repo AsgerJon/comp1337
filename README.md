@@ -22,6 +22,7 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 - [Two ways to run the model](#two-ways-to-run-the-model)
   - [Managed mode](#managed-mode-default)
   - [How downloads work](#how-downloads-work)
+  - [Uninstalling](#uninstalling)
   - [External mode](#external-mode)
 - [Your history in every prompt](#your-history-in-every-prompt)
 - [How completions work](#how-completions-work)
@@ -156,9 +157,9 @@ The models comp1337 can download and run for you, one line each:
 In external mode the whole block is greyed out and says so: your own
 server decides which model runs. Models you downloaded stay on disk.
 
-Downloads live in the IDE system folder, under `comp1337/`.
-Uninstalling the plugin does not delete them, so use
-**Remove All Downloads...** first, or delete that folder by hand.
+Downloads live in the IDE system folder, under `comp1337/`, not in
+the plugin. When you uninstall comp1337 it asks whether they are to be
+deleted too; see [Uninstalling](#uninstalling).
 
 ### Status
 
@@ -389,6 +390,24 @@ Progress shows on the model's line in the settings, in the IDE's own
 background task bar (which also has a cancel button), and, for the
 selected model, in the Status block and the status bar. Only one
 download runs at a time.
+
+### Uninstalling
+
+The downloads are not inside the plugin, so they outlast it. When you
+uninstall comp1337 under **Settings | Plugins**, it says how much disk
+llama-server and the models take and asks what to do with them:
+
+- **Keep Downloads** is the default, and closing the question means
+  the same. A comp1337 that is installed again finds them and needs
+  no new download.
+- **Delete Downloads** stops llama-server and deletes it and every
+  model.
+
+The question comes at an uninstall only: not when comp1337 is disabled
+or replaced by another version, and not when nothing is downloaded.
+Your history and your settings are not touched either way. If the
+history is to go too, use **Delete All...** under Your History before
+you uninstall.
 
 ### External mode
 

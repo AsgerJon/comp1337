@@ -113,6 +113,13 @@
         order="last"
         implementation="com.asgerjon.comp1337.AcceptLinePromoter"/>
   </extensions>
+  <!-- Starts the watch for an uninstall of comp1337 with the IDE; see
+       UninstallWatch. -->
+  <applicationListeners>
+    <listener
+        class="com.asgerjon.comp1337.StartListener"
+        topic="com.intellij.ide.AppLifecycleListener"/>
+  </applicationListeners>
   <!-- Accepting a whole suggestion (Tab) and its next word (the key
        that moves the caret a word on, Ctrl+Right) are the platform's own
        actions and keys. This adds a key for the rest of the line. -->
