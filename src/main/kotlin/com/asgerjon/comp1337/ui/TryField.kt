@@ -145,7 +145,12 @@ class TryField(private val service: LocalModelService) {
     cancel()
     val stamp = document.modificationStamp
     job = service.trySuggest(document.text, caret) { suggestion ->
-      if (document.modificationStamp == stamp) show(caret, suggestion)
+      // Only if nothing was typed since and the caret is still there:
+      // an answer for a place the caret has left is not shown.
+      val still = field.editor?.caretModel?.offset == caret
+      if (document.modificationStamp == stamp && still) {
+        show(caret, suggestion)
+      }
     }
   }
 

@@ -54,13 +54,19 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
   /** What the status bar widget and the settings page show. */
   val status: StatusBoard = StatusBoard()
 
+  init {
+    // A pause lasts across restarts. Only this and [pause] show it,
+    // never a request: one may have started before a pause was over.
+    if (paused()) status.pause(CompletionEngine.PAUSED)
+  }
+
   // Pause, resume and retry take turns here, off the UI thread: stopping
   // llama-server can take seconds.
   private val control = AppExecutorUtil
     .createBoundedApplicationPoolExecutor("Comp1337 control", 1)
 
-  @Volatile
-  private var installing: ProgressIndicator? = null
+  /** The one download that may run at a time; see [install]. */
+  private val slot = DownloadSlot()
 
   /** Accepted and undone suggestions: the history shown to the model. */
   val feedback: FeedbackLog = FeedbackLog(
@@ -302,6 +308,19 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     retry()
   }
 
+  /**
+   * Like [settingsChanged] when the external server's API token changed
+   * too: [token] is stored first, on the same thread and in that order,
+   * so the model does not start with the old one.
+   */
+  fun settingsChanged(token: String) {
+    control.execute {
+      record { externalToken.set(token) }
+      supervisor.reset()
+      restart()
+    }
+  }
+
   private fun restart() {
     client.rearm()
     warmupInBackground()
@@ -391,9 +410,13 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     status.show(StatusKind.NEEDS_DOWNLOAD, why)
   }
 
-  /** Downloads llama-server and [model], with progress and cancel. */
+  /**
+   * Downloads llama-server and [model], with progress and cancel. Only
+   * one download runs at a time: the slot is taken here, before the
+   * task is queued, so a second click cannot start a second one.
+   */
   fun install(model: ManagedModel) {
-    if (runtime.downloading() != null) {
+    if (!slot.take(model)) {
       show(
         Notice(
           "A download is already running. Wait for it, or cancel it " +
@@ -418,14 +441,19 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     install(config.managedModel)
   }
 
-  /** Remembers the running download's [indicator] for [cancelInstall]. */
-  internal fun installing(indicator: ProgressIndicator?) {
-    installing = indicator
+  /** Says that the download that has the slot runs under [indicator]. */
+  internal fun installing(indicator: ProgressIndicator) {
+    slot.cancelWith { indicator.cancel() }
   }
 
-  /** Cancels the running download, if there is one. */
+  /** Says that the download that had the slot is over. */
+  internal fun installed() {
+    slot.free()
+  }
+
+  /** Cancels the download, also one that has not got going yet. */
   fun cancelInstall() {
-    installing?.cancel()
+    slot.cancel()
   }
 
   internal fun show(notice: Notice) {

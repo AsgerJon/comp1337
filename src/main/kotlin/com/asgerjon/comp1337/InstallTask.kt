@@ -38,7 +38,7 @@ class InstallTask(
       service.show(Notice(e.reason, true, e.fix))
       return
     } finally {
-      service.installing(null)
+      service.installed()
     }
     service.show(Notice("${model.title} is downloaded.", false, null))
     if (model == service.selected()) service.retry()

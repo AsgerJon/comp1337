@@ -168,6 +168,20 @@ threads share, and each fix has a test that needs no luck to fail:
   was running fine. A cancelled request put back the status it had
   found, even when something newer had been reported since. It now
   puts it back only if nothing has.
+- **Two quick clicks on Download could start two downloads**, the
+  second one by itself when the first was done, and **Cancel** could
+  then stop the wrong one. Which download may run is decided at the
+  click now, not when its task gets going, and Cancel always reaches
+  the one that was decided on, even before it has started.
+- **A new API token could be used too late.** Apply saved the token on
+  one thread and restarted the model on another, so the first request
+  could still carry the old token and come back as "HTTP 401". The
+  token is saved first now, in the same queue as the restart.
+- **Resume could leave the status on Paused** while completions ran,
+  if a request that had started during the pause reported in after
+  it. Only Pause itself shows Paused now.
+- **In the Try it field, a suggestion could appear where the caret
+  had been.** An answer for a place the caret has left is dropped.
 
 ### Internal
 

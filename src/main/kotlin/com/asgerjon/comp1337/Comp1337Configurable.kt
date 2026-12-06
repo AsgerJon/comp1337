@@ -214,19 +214,21 @@ class Comp1337Configurable : Configurable {
     if (errors.isNotEmpty()) {
       throw ConfigurationException(errors.joinToString("\n") { it.message })
     }
-    if (tokenModified()) {
-      val token = typedToken()
-      CompletionConfig.apiKeyProblem(token)?.let {
+    val changedToken = if (tokenModified()) typedToken() else null
+    if (changedToken != null) {
+      CompletionConfig.apiKeyProblem(changedToken)?.let {
         throw ConfigurationException(it)
       }
-      savedToken = token
-      val tokens = service<LocalModelService>().externalToken
-      ApplicationManager.getApplication().executeOnPooledThread {
-        tokens.set(token)
-      }
+      savedToken = changedToken
     }
     current.apply()
-    service<LocalModelService>().settingsChanged()
+    // The token is stored before the model starts with the settings.
+    val service = service<LocalModelService>()
+    if (changedToken != null) {
+      service.settingsChanged(changedToken)
+    } else {
+      service.settingsChanged()
+    }
     refresh()
   }
 

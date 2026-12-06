@@ -9,7 +9,9 @@ import kotlinx.coroutines.CancellationException
  * [status] current for the status bar. Cancellation is never swallowed,
  * so stale requests die quietly; a cancelled request puts the status
  * back as it was. While the settings say paused, nothing is asked and
- * nothing is announced. A request that fails because the model server
+ * nothing is said: the pause itself is shown by whoever paused, never
+ * by a request, which may have started before the pause was over. A
+ * request that fails because the model server
  * was stopped on purpose, by a pause or by removing a model, is not a
  * problem either and ends quietly: it met a [ServerStopped], or the
  * count of [stops] moved while it ran.
@@ -40,10 +42,7 @@ class CompletionEngine(
     val seen = stops.count()
     try {
       val config = CompletionConfig.from(settings)
-      if (!config.enabled) {
-        status.pause(PAUSED)
-        return ""
-      }
+      if (!config.enabled) return ""
       if (!direct) sleep(config.debounceMs.toLong())
       val window = read(config) ?: return ""
       val undo =
@@ -69,7 +68,7 @@ class CompletionEngine(
       status.show(StatusKind.READY, detail)
       return text
     } catch (e: Comp1337Exception) {
-      failed(e, settings)
+      failed(e)
       return ""
     }
   }
@@ -89,10 +88,7 @@ class CompletionEngine(
     val seen = stops.count()
     try {
       val config = CompletionConfig.from(settings)
-      if (!config.enabled) {
-        status.pause(PAUSED)
-        return false
-      }
+      if (!config.enabled) return false
       val window = read(config)
       val prompt = if (window == null) {
         prompt(STAND_IN_PREFIX, STAND_IN_SUFFIX, config)
@@ -104,7 +100,7 @@ class CompletionEngine(
       status.show(StatusKind.READY, "${config.modelName} is warmed up")
       return true
     } catch (e: Comp1337Exception) {
-      if (!stopped(e, seen)) failed(e, settings)
+      if (!stopped(e, seen)) failed(e)
       return false
     }
   }
@@ -154,14 +150,7 @@ class CompletionEngine(
   private fun stopped(e: Comp1337Exception, seen: Int): Boolean =
     e is ServerStopped || stops.count() != seen
 
-  private fun failed(
-    e: Comp1337Exception,
-    settings: Comp1337Settings.State,
-  ) {
-    if (!settings.enabled) {
-      status.pause(PAUSED)
-      return
-    }
+  private fun failed(e: Comp1337Exception) {
     health.failure(e.reason, e.fix)?.let(notify)
     val kind = if (e.fix == Fix.INSTALL_MANAGED) {
       StatusKind.NEEDS_DOWNLOAD

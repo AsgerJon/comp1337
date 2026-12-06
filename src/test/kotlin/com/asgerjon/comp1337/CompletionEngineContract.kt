@@ -99,50 +99,16 @@ abstract class CompletionEngineContract {
 
   private fun messages(): List<String> = notices.map { it.message }
 
-  private val disabled =
-    "paused: Resume it in Settings | Tools | comp1337"
-
   @Test
-  fun disabledDoesNothing() {
+  fun disabledDoesNothingAndSaysNothing() {
     assertEquals("", suggest { enabled = false })
-    assertEquals(listOf(disabled), shown)
+    assertFalse(warmup { enabled = false })
+    assertTrue(shown.isEmpty())
     assertTrue(sleeps.isEmpty())
     assertTrue(reads.isEmpty())
     assertTrue(model.calls.isEmpty())
+    assertTrue(model.warmups.isEmpty())
     assertTrue(notices.isEmpty())
-  }
-
-  @Test
-  fun aFailureAfterPausingIsNotAProblem() {
-    val paused = settings {}
-    model.answer = {
-      paused.enabled = false
-      throw Comp1337Exception("the server was stopped")
-    }
-    val text = runBlocking {
-      engine.suggest(paused, true, { window }) { it }
-    }
-    assertEquals("", text)
-    assertTrue(notices.isEmpty())
-    assertEquals(
-      listOf("thinking: Asking qwen2.5-coder-1.5b", disabled),
-      shown,
-    )
-    model.answer = { "x" }
-    assertEquals("x", suggest())
-    assertEquals(disabled, shown.last())
-  }
-
-  @Test
-  fun aWarmupFailureAfterPausingIsNotAProblem() {
-    val paused = settings {}
-    model.warmupAnswer = {
-      paused.enabled = false
-      throw Comp1337Exception("the server was stopped")
-    }
-    assertFalse(runBlocking { engine.warmup(paused) { null } })
-    assertTrue(notices.isEmpty())
-    assertEquals(listOf(disabled), shown)
   }
 
   @Test
@@ -434,14 +400,6 @@ abstract class CompletionEngineContract {
       "ready: Last request: nothing to suggest here (in 0 ms)",
       shown.last(),
     )
-  }
-
-  @Test
-  fun warmupSkippedWhenDisabled() {
-    assertFalse(warmup { enabled = false })
-    assertEquals(listOf(disabled), shown)
-    assertTrue(model.warmups.isEmpty())
-    assertTrue(notices.isEmpty())
   }
 
   @Test
