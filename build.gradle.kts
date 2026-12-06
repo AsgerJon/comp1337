@@ -27,7 +27,7 @@ fun versionInWork(): String {
 }
 
 group = "com.asgerjon"
-version = "0.3.0"
+version = "0.3.1-dev0"
 
 // The release buttons stamp the line above with the version they
 // publish. A build made any other way passes -Pdev=<label> and is then
