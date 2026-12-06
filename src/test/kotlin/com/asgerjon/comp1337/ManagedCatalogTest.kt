@@ -74,12 +74,26 @@ class ManagedCatalogTest {
       8_098_525_600,
       "0ef48dc94a3c551a6736ac2601de38413dc9aa9318534b16e8baee08290a4aaf",
     )
+    assertArtifact(
+      ManagedModel.QWEN_14B.artifact,
+      hf + "Qwen2.5-Coder-14B-Q8_0-GGUF/resolve/" +
+        "ce12967dd30ed25e6d25a8c80422be7d30b672f3/" +
+        "qwen2.5-coder-14b-q8_0.gguf",
+      "qwen2.5-coder-14b-q8_0.gguf",
+      15_701_597_984,
+      "7101956845544551cb590b7dee3eaa4da7175d19fd60ff1a67ece0163a309b24",
+    )
   }
 
   @Test
   fun managedModelIdsAndLabels() {
     assertEquals(
-      listOf("qwen2.5-coder-0.5b", "qwen2.5-coder-1.5b", "qwen2.5-coder-7b"),
+      listOf(
+        "qwen2.5-coder-0.5b",
+        "qwen2.5-coder-1.5b",
+        "qwen2.5-coder-7b",
+        "qwen2.5-coder-14b",
+      ),
       ManagedModel.ids,
     )
     assertEquals(
@@ -87,11 +101,17 @@ class ManagedCatalogTest {
         "Qwen2.5-Coder 0.5B, 531 MB (fine on CPU)",
         "Qwen2.5-Coder 1.5B, 1.6 GB (default, about 3 GB VRAM)",
         "Qwen2.5-Coder 7B, 8.1 GB (needs about 10 GB VRAM)",
+        "Qwen2.5-Coder 14B, 16 GB (needs about 20 GB VRAM)",
       ),
       ManagedModel.entries.map { it.label },
     )
     assertEquals(
-      listOf("Qwen2.5-Coder 0.5B", "Qwen2.5-Coder 1.5B", "Qwen2.5-Coder 7B"),
+      listOf(
+        "Qwen2.5-Coder 0.5B",
+        "Qwen2.5-Coder 1.5B",
+        "Qwen2.5-Coder 7B",
+        "Qwen2.5-Coder 14B",
+      ),
       ManagedModel.entries.map { it.title },
     )
     assertEquals(
@@ -99,18 +119,20 @@ class ManagedCatalogTest {
         "fine on CPU",
         "default, about 3 GB VRAM",
         "needs about 10 GB VRAM",
+        "needs about 20 GB VRAM",
       ),
       ManagedModel.entries.map { it.hint },
     )
     assertEquals(
-      listOf("531 MB", "1.6 GB", "8.1 GB"),
+      listOf("531 MB", "1.6 GB", "8.1 GB", "16 GB"),
       ManagedModel.entries.map { it.size },
     )
     for (m in ManagedModel.entries) assertSame(m, ManagedModel.fromId(m.id))
     val e = assertFailsWith<Comp1337Exception> { ManagedModel.fromId("3b") }
     assertEquals(
       "Unknown managed model '3b'; expected one of " +
-        "[qwen2.5-coder-0.5b, qwen2.5-coder-1.5b, qwen2.5-coder-7b]",
+        "[qwen2.5-coder-0.5b, qwen2.5-coder-1.5b, qwen2.5-coder-7b, " +
+        "qwen2.5-coder-14b]",
       e.reason,
     )
   }
@@ -118,7 +140,7 @@ class ManagedCatalogTest {
   @Test
   fun managedModelsHaveTheirContexts() {
     assertEquals(
-      listOf(32_768, 32_768, 16_384),
+      listOf(32_768, 32_768, 16_384, 16_384),
       ManagedModel.entries.map { it.contextTokens },
     )
   }
