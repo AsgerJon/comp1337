@@ -366,7 +366,9 @@ class ServerSupervisorTest {
         outcome.set(t)
       }
     }
-    worker.join(2_000)
+    // A minute: a free lock is taken at once, however slow the
+    // machine, and a held one never.
+    worker.join(60_000)
     assertFalse(worker.isAlive, "the lock was not released")
     val failure = outcome.get()
     if (failure != null && failure !is Comp1337Exception) throw failure

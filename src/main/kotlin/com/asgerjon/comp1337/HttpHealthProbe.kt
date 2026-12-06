@@ -9,13 +9,17 @@ import java.time.Duration
 
 /**
  * Polls llama-server's `/health`: 200 means ready, 503 means the model
- * is still loading, a refused connection means the port is not open yet.
+ * is still loading, a refused connection or no answer within
+ * [timeoutMs] means the port is not open yet.
  */
-class HttpHealthProbe(private val http: HttpClient) : HealthProbe {
+class HttpHealthProbe(
+  private val http: HttpClient,
+  private val timeoutMs: Long,
+) : HealthProbe {
   override fun isReady(endpoint: String): Boolean {
     val url = "$endpoint/health"
     val request = HttpRequest.newBuilder(URI.create(url))
-      .timeout(Duration.ofSeconds(1))
+      .timeout(Duration.ofMillis(timeoutMs))
       .build()
     val status = try {
       http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()

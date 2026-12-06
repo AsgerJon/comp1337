@@ -91,12 +91,14 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
 
   private val installer = Installer(
     root,
-    Downloader(downloads, DOWNLOAD_CONNECTIONS, PIECE_BYTES, STALL_MS),
+    Downloader(downloads, DOWNLOAD_CONNECTIONS, PIECE_BYTES, STALL_MS) {
+      System.currentTimeMillis()
+    },
   )
 
   private val supervisor = ServerSupervisor(
     OsProcessLauncher(STOP_GRACE_MS),
-    HttpHealthProbe(probes),
+    HttpHealthProbe(probes, PROBE_TIMEOUT_MS),
     LoopbackPorts,
     SecureKeys,
     System.getenv(),
@@ -484,6 +486,7 @@ class LocalModelService(private val scope: CoroutineScope) : Disposable {
     private const val TIMEOUT_NOTICE_THRESHOLD = 5
     private const val STARTUP_TIMEOUT_MS = 180_000L
     private const val STOP_GRACE_MS = 5_000L
+    private const val PROBE_TIMEOUT_MS = 1_000L
     private const val JUDGE_SLACK_MS = 100L
 
     // Hugging Face's CDN gave 1 to 50 MB/s per connection in one test;

@@ -158,6 +158,19 @@ The README describes all of it under
   not released yet. Before, such a build called itself by the last
   release. Builds from the release buttons already carried their
   `-dev0` or `-rc0`.
+- **No test depends on the speed of the machine.** A test of the
+  download failed one release run on a busy machine although the code
+  was right: it took for granted that two requests had been sent
+  before a third came back. Every test that worked by a margin of
+  time, such as a server that stalls for seconds against a client that
+  gives up after some hundred milliseconds, is rewritten. What is to
+  hang, hangs until the test lets it go; what must happen in an order
+  is made to; and the time by which a piece of a download counts as
+  stalled is a clock that the tests move themselves. For that, the
+  download measures the wait for an answer by the same clock as the
+  wait for bytes, where it used to leave the first to the HTTP
+  client's timer. The tests were then run repeatedly on one core
+  shared with eight busy loops.
 - **Fuzz tests.** Sixteen tests throw 2,000 stupid inputs each, and
   1.5 million in a long run, at everything a user, a file or a model
   server can reach: settings, endpoints, tokens, server replies,

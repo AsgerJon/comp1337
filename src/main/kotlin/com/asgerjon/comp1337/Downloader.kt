@@ -13,7 +13,8 @@ import java.util.HexFormat
  * line's speed (Hugging Face measured anywhere from 1 to 50 MB/s per
  * connection), so the file is fetched as pieces of [pieceBytes] over up
  * to [connections] connections at once, and a piece whose connection
- * stalls for [stallMs] is fetched again; see [PieceDownload]. Bytes go
+ * stalls for [stallMs], by [clock], is fetched again; see
+ * [PieceDownload]. Bytes go
  * into a `.partial` sibling that only becomes the destination by an
  * atomic rename after verification, so a crash or cancellation never
  * leaves a half-written file in place.
@@ -23,6 +24,7 @@ class Downloader(
   private val connections: Int,
   private val pieceBytes: Long,
   private val stallMs: Long,
+  private val clock: Ticker,
 ) {
   /**
    * Downloads [artifact] to [dest]. [progress] receives the byte count so
@@ -41,6 +43,7 @@ class Downloader(
         connections,
         pieceBytes,
         stallMs,
+        clock,
       ).run(progress)
       verify(artifact, partial)
       Files.move(
